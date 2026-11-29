@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PFC減量管理</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 固定ヘッダー -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <span class="brand-badge">PFC</span>
+          <div>
+            <h1 class="brand-title">PFC減量管理</h1>
+            <div class="sync-status" id="sync-status-wrap" title="同期状態">
+              <span class="sync-dot" id="sync-status-dot"></span>
+              <span id="sync-status-text">ローカル保存</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-accent-soft btn-sm" id="btn-copy-ai" title="AI相談用テキストをコピー">
+            <span>📋</span><span class="hide-xs">AI相談</span><span class="show-pc-inline">コピー</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-now" title="スプレッドシートと同期">
+            <span>🔄</span><span class="hide-xs">同期</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-open-settings" title="設定を開く">
+            <span>⚙️</span><span class="hide-xs">設定</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-date-bar">
+        <button type="button" class="btn-icon" id="btn-prev-day" aria-label="前日">◀</button>
+        <input type="date" id="date-picker" class="date-input" aria-label="対象日">
+        <button type="button" class="btn-icon" id="btn-next-day" aria-label="翌日">▶</button>
+        <button type="button" class="btn btn-ghost btn-xs" id="btn-today">今日</button>
+      </div>
+
+      <!-- PC向け上部タブナビゲーション -->
+      <nav class="pc-tabs" aria-label="メインメニュー">
+        <button type="button" class="nav-tab active" data-tab="dashboard" id="pc-tab-dashboard">🏠 ダッシュボード</button>
+        <button type="button" class="nav-tab" data-tab="meals" id="pc-tab-meals">🍽️ 食事記録</button>
+        <button type="button" class="nav-tab" data-tab="weight" id="pc-tab-weight">📉 体重・推移</button>
+      </nav>
+    </header>
+
+    <main class="main-content">
+      <!-- ==================== タブ1: ダッシュボード ==================== -->
+      <section id="view-dashboard" class="tab-view active">
+        <!-- 減量スタイル3モード切り替え -->
+        <div class="card mode-card">
+          <div class="card-header-row">
+            <h2 class="card-title">減量スタイル切り替え</h2>
+            <div class="badge-group">
+              <span class="badge badge-info" id="badge-formula-info">Katch-McArdle式</span>
+              <span class="badge badge-warn hidden" id="badge-floor-applied">安全下限保護中</span>
+              <span class="badge badge-lock hidden" id="badge-manual-lock">🔒 手動ロック中</span>
+            </div>
+          </div>
+          <div class="mode-switcher" id="mode-switcher">
+            <button type="button" class="mode-btn active" data-mode="exercise">
+              <span class="mode-num">①</span>
+              <span class="mode-name">運動重視</span>
+              <span class="mode-sub">TDEE − 970</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="balance">
+              <span class="mode-num">②</span>
+              <span class="mode-name">栄養と運動バランス</span>
+              <span class="mode-sub">TDEE − 700</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="diet">
+              <span class="mode-num">③</span>
+              <span class="mode-name">食事重視（休養日）</span>
+              <span class="mode-sub">係数1.25基準 − 550</span>
+            </button>
+          </div>
+          <p class="hint-text" id="mode-description"></p>
+        </div>
+
+        <!-- 体重変動時の再計算バナー -->
+        <div class="recompute-banner hidden" id="recompute-banner">
+          <div class="recompute-text" id="recompute-banner-text">
+            最新体重に合わせて目標PFCを更新できます
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-recompute-banner">
+            新しい体重で目標PFCを再計算する
+          </button>
+        </div>
+
+        <div class="dashboard-grid">
+          <!-- 左カラム（PC）: 栄養メーター & ロードマップ -->
+          <div class="grid-col">
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">今日の栄養メーター</h2>
+                <span class="sub-label" id="target-source-label">目標基準</span>
+              </div>
+              <div class="meters-list" id="nutrition-meters">
+                <!-- JSで描画 -->
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">減量ロードマップ進捗</h2>
+                <span class="sub-label" id="roadmap-current-label">-- kg</span>
+              </div>
+              <div id="roadmap-progress"></div>
+            </div>
+          </div>
+
+          <!-- 右カラム（PC）: カロリー収支 & 運動記録 -->
+          <div class="grid-col">
+            <div class="card balance-card">
+              <div class="card-header-row">
+                <h2 class="card-title">カロリー収支 ＆ 連動設定</h2>
+                <span class="badge badge-outline" id="link-mode-badge">摂取目標固定</span>
+              </div>
+
+              <div class="balance-equation">
+                <div class="eq-item">
+                  <span class="eq-label">基礎代謝</span>
+                  <span class="eq-val" id="bal-bmr">0</span>
+                </div>
+                <span class="eq-op">+</span>
+                <div class="eq-item">
+                  <span class="eq-label">日常活動</span>
+                  <span class="eq-val" id="bal-daily">0</span>
+                </div>
+                <span class="eq-op">+</span>
+                <div class="eq-item">
+                  <span class="eq-label">今日の運動</span>
+                  <span class="eq-val accent-sky" id="bal-exercise">0</span>
+                </div>
+                <span class="eq-op">=</span>
+                <div class="eq-item eq-total">
+                  <span class="eq-label">推定総消費</span>
+                  <span class="eq-val" id="bal-total-burn">0 kcal</span>
+                </div>
+              </div>
+
+              <div class="balance-summary-row">
+                <div class="bal-box">
+                  <span class="bal-box-label">今日の摂取カロリー</span>
+                  <strong class="bal-box-val" id="bal-intake">0 kcal</strong>
+                </div>
+                <div class="bal-box bal-box-deficit">
+                  <span class="bal-box-label">推定赤字量（摂取 − 総消費）</span>
+                  <strong class="bal-box-val" id="bal-deficit">0 kcal</strong>
+                </div>
+              </div>
+
+              <div class="link-mode-switch" role="group" aria-label="連動モード切り替え">
+                <button type="button" class="link-btn active" id="link-mode-intake" data-link="intake_fixed">
+                  摂取目標固定（赤字幅をリアルタイム表示）
+                </button>
+                <button type="button" class="link-btn" id="link-mode-deficit" data-link="deficit_fixed">
+                  赤字目標固定（運動量で摂取上限を自動加減算）
+                </button>
+              </div>
+              <p class="hint-text" id="link-mode-desc"></p>
+            </div>
+
+            <!-- 今日の運動記録 -->
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">今日の運動記録</h2>
+                <span class="sub-label" id="exercise-total-badge">合計 0 kcal</span>
+              </div>
+
+              <div class="sub-section-label">ワンタップ運動プリセット</div>
+              <div class="preset-chips" id="exercise-presets"></div>
+
+              <details class="mets-helper">
+                <summary>🧮 METs消費カロリー計算補助（体重 × METs × 時間 × 1.05）</summary>
+                <div class="mets-body">
+                  <div class="form-row-3">
+                    <label class="field">
+                      <span>METs強度</span>
+                      <input type="number" id="mets-input" step="0.1" min="1" max="20" value="6.0">
+                    </label>
+                    <label class="field">
+                      <span>時間（分）</span>
+                      <input type="number" id="mets-minutes" step="5" min="1" max="300" value="30">
+                    </label>
+                    <div class="field">
+                      <span>推定消費</span>
+                      <div class="mets-result" id="mets-preview-kcal">0 kcal</div>
+                    </div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-mets-apply">入力欄に反映</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-mets-quick-add">計算値でそのまま追加</button>
+                  </div>
+                </div>
+              </details>
+
+              <form id="exercise-form" class="inline-form">
+                <div class="form-row-2">
+                  <label class="field">
+                    <span>運動名</span>
+                    <input type="text" id="ex-name" placeholder="例: ランニング / 筋トレ" required>
+                  </label>
+                  <label class="field">
+                    <span>消費カロリー (kcal)</span>
+                    <input type="number" id="ex-kcal" min="1" step="1" placeholder="300" required>
+                  </label>
+                </div>
+                <div class="form-row-action">
+                  <label class="field flex-1">
+                    <span>メモ（任意）</span>
+                    <input type="text" id="ex-memo" placeholder="例: スクワット＋トレッドミル">
+                  </label>
+                  <button type="submit" class="btn btn-primary" id="btn-add-exercise">＋ 運動を追加</button>
+                </div>
+              </form>
+
+              <div class="record-list" id="exercise-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== タブ2: 食事記録 ==================== -->
+      <section id="view-meals" class="tab-view">
+        <!-- 食事区分タブ -->
+        <div class="card meal-tabs-card">
+          <div class="meal-tabs" id="meal-category-tabs">
+            <button type="button" class="meal-tab active" data-meal="breakfast">
+              朝 <span class="meal-kcal-pill" id="pill-breakfast">0</span>
+            </button>
+            <button type="button" class="meal-tab" data-meal="lunch">
+              昼 <span class="meal-kcal-pill" id="pill-lunch">0</span>
+            </button>
+            <button type="button" class="meal-tab" data-meal="snack">
+              間食 <span class="meal-kcal-pill" id="pill-snack">0</span>
+            </button>
+            <button type="button" class="meal-tab" data-meal="dinner">
+              夜 <span class="meal-kcal-pill" id="pill-dinner">0</span>
+            </button>
+          </div>
+          <div class="meal-filter-bar">
+            <span class="sub-label" id="active-meal-label">追加先：朝</span>
+            <label class="toggle-inline">
+              <input type="checkbox" id="meal-show-all">
+              <span>今日の全区分を一覧表示</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="meals-grid">
+          <!-- 左カラム: プリセット & 今日の食事一覧 -->
+          <div class="grid-col">
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">今日の食事ログ</h2>
+                <span class="sub-label" id="meals-day-total">合計 0 kcal</span>
+              </div>
+              <div class="record-list" id="meal-log-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">1タップ・定番プリセット</h2>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-manage-presets">✏️ 管理・並び替え</button>
+              </div>
+              <input type="search" id="preset-search" class="search-input" placeholder="プリセットを検索（例: 白米、鶏むね、ジョイフル）">
+              <div class="preset-grid" id="preset-grid"></div>
+            </div>
+          </div>
+
+          <!-- 右カラム: AIカメラ読み取り & 自由入力 -->
+          <div class="grid-col">
+            <div class="card ai-card">
+              <div class="card-header-row">
+                <h2 class="card-title">📷 AIカメラ栄養読み取り</h2>
+                <span class="badge badge-info">Gemini 2.5 Flash</span>
+              </div>
+              <div class="ai-mode-switch" id="ai-mode-switch">
+                <button type="button" class="ai-mode-btn active" data-ai-mode="ocr">
+                  ① 栄養成分表示OCR
+                </button>
+                <button type="button" class="ai-mode-btn" data-ai-mode="photo">
+                  ② 食事写真から推定
+                </button>
+              </div>
+              <div class="ai-upload-actions">
+                <input type="file" id="camera-file-input" accept="image/*" capture="environment" class="sr-only">
+                <input type="file" id="album-file-input" accept="image/*" class="sr-only">
+                <button type="button" class="btn btn-primary flex-1" id="btn-camera-capture">📷 カメラで撮影</button>
+                <button type="button" class="btn btn-ghost flex-1" id="btn-album-select">🖼️ 画像を選択</button>
+              </div>
+              <div class="ai-status hidden" id="ai-read-status"></div>
+              <div class="ai-preview-wrap hidden" id="ai-preview-wrap">
+                <img id="ai-preview-img" alt="読み取り画像プレビュー">
+                <p class="ai-note" id="ai-read-note"></p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">自由入力で食事を追加</h2>
+                <span class="sub-label" id="form-target-meal-badge">朝に追加</span>
+              </div>
+              <form id="meal-form" class="stack-form">
+                <label class="field">
+                  <span>食品名・メニュー名</span>
+                  <input type="text" id="food-name" placeholder="例: 鮭おにぎり 1個" required>
+                </label>
+                <div class="form-row-4">
+                  <label class="field">
+                    <span>kcal</span>
+                    <input type="number" id="food-kcal" min="0" step="1" placeholder="180" required>
+                  </label>
+                  <label class="field">
+                    <span>P (g)</span>
+                    <input type="number" id="food-p" min="0" step="0.1" placeholder="5.0" required>
+                  </label>
+                  <label class="field">
+                    <span>F (g)</span>
+                    <input type="number" id="food-f" min="0" step="0.1" placeholder="1.5" required>
+                  </label>
+                  <label class="field">
+                    <span>C (g)</span>
+                    <input type="number" id="food-c" min="0" step="0.1" placeholder="38.0" required>
+                  </label>
+                </div>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="save-as-preset">
+                  <span>定番プリセットにも保存する</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-block" id="btn-add-meal">＋ 食事を記録する</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== タブ3: 体重・推移 ==================== -->
+      <section id="view-weight" class="tab-view">
+        <div class="weight-grid">
+          <div class="grid-col">
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">体重・腹囲・体調を記録</h2>
+              </div>
+              <form id="weight-form" class="stack-form">
+                <div class="form-row-3">
+                  <label class="field">
+                    <span>記録日</span>
+                    <input type="date" id="weight-date" required>
+                  </label>
+                  <label class="field">
+                    <span>体重 (kg)</span>
+                    <input type="number" id="weight-kg" min="30" max="300" step="0.1" placeholder="97.4" required>
+                  </label>
+                  <label class="field">
+                    <span>腹囲 (cm・任意)</span>
+                    <input type="number" id="waist-cm" min="40" max="200" step="0.1" placeholder="任意">
+                  </label>
+                </div>
+                <label class="field">
+                  <span>体調・メモ（疲労感・肝臓/胃腸の調子など）</span>
+                  <textarea id="weight-memo" rows="2" placeholder="例: よく眠れた。胃腸の調子良好、脚の筋肉痛あり"></textarea>
+                </label>
+                <div class="quick-tags" id="memo-quick-tags">
+                  <button type="button" class="tag-chip" data-tag="体調良好">体調良好</button>
+                  <button type="button" class="tag-chip" data-tag="疲労感あり">疲労感あり</button>
+                  <button type="button" class="tag-chip" data-tag="胃腸良好">胃腸良好</button>
+                  <button type="button" class="tag-chip" data-tag="胃腸重め">胃腸重め</button>
+                  <button type="button" class="tag-chip" data-tag="むくみあり">むくみあり</button>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" id="btn-save-weight">体重・体調を保存</button>
+              </form>
+
+              <div class="recompute-inline hidden" id="weight-recompute-box">
+                <p id="weight-recompute-msg">記録された体重で目標PFCを再計算できます。</p>
+                <button type="button" class="btn btn-accent-soft btn-block" id="btn-weight-recompute">
+                  新しい体重で目標PFCを再計算する
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-row">
+                <h2 class="card-title">記録履歴</h2>
+                <span class="sub-label" id="weight-count-label">0件</span>
+              </div>
+              <div class="record-list" id="weight-history-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-col">
+            <div class="card chart-card">
+              <div class="card-header-row">
+                <h2 class="card-title">体重推移グラフ</h2>
+                <div class="chart-controls">
+                  <button type="button" class="btn btn-ghost btn-xs chart-range-btn active" data-range="30">30日</button>
+                  <button type="button" class="btn btn-ghost btn-xs chart-range-btn" data-range="90">90日</button>
+                  <button type="button" class="btn btn-ghost btn-xs chart-range-btn" data-range="all">全期間</button>
+                </div>
+              </div>
+              <div class="chart-subcontrols">
+                <span class="legend-hint">目標線：89.0kg（2ヶ月後）／ 85.0kg（最終）</span>
+                <label class="toggle-inline">
+                  <input type="checkbox" id="toggle-waist-chart" checked>
+                  <span>腹囲も表示</span>
+                </label>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="weight-chart"></canvas>
+              </div>
+              <p class="hint-text hidden" id="chart-empty-hint">体重を記録するとグラフと目標ラインが表示されます。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- モバイル向けボトムナビゲーション -->
+    <nav class="bottom-nav" aria-label="モバイルナビゲーション">
+      <button type="button" class="bottom-nav-btn active" data-tab="dashboard" id="mob-tab-dashboard">
+        <span class="nav-ico">🏠</span>
+        <span class="nav-txt">ホーム</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="meals" id="mob-tab-meals">
+        <span class="nav-ico">🍽️</span>
+        <span class="nav-txt">食事</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-tab="weight" id="mob-tab-weight">
+        <span class="nav-ico">📉</span>
+        <span class="nav-txt">体重・推移</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== 設定モーダル ==================== -->
+  <div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="settings-title">⚙️ 設定・プロフィール・同期</h2>
+        <button type="button" class="btn-icon" id="btn-close-settings" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <section class="settings-section">
+          <h3>1. プロフィール設定</h3>
+          <div class="form-row-3">
+            <label class="field">
+              <span>身長 (cm)</span>
+              <input type="number" id="set-height" step="0.1" min="100" max="250">
+            </label>
+            <label class="field">
+              <span>現在体重 (kg)</span>
+              <input type="number" id="set-weight" step="0.1" min="30" max="300">
+            </label>
+            <label class="field">
+              <span>体脂肪率 (%・任意)</span>
+              <input type="number" id="set-bodyfat" step="0.1" min="3" max="70" placeholder="未入力可">
+            </label>
+          </div>
+          <div class="form-row-3">
+            <label class="field">
+              <span>年齢（任意）</span>
+              <input type="number" id="set-age" step="1" min="15" max="110" placeholder="未入力可">
+            </label>
+            <label class="field">
+              <span>性別（任意）</span>
+              <select id="set-gender">
+                <option value="">未選択（体脂肪率優先）</option>
+                <option value="male">男性</option>
+                <option value="female">女性</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>活動レベル</span>
+              <select id="set-activity">
+                <option value="1.2">低い (1.2)</option>
+                <option value="1.375">普通 (1.375)</option>
+                <option value="1.62">高い・毎日運動 (1.62)</option>
+              </select>
+            </label>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-calc-from-profile">
+            🧮 プロフィールから現在モードの目標PFCを自動算出
+          </button>
+        </section>
+
+        <section class="settings-section">
+          <h3>2. 減量ロードマップ目標</h3>
+          <div class="form-row-3">
+            <label class="field">
+              <span>スタート (kg)</span>
+              <input type="number" id="set-start-weight" step="0.1">
+            </label>
+            <label class="field">
+              <span>2ヶ月後目標 (kg)</span>
+              <input type="number" id="set-mid-goal" step="0.1">
+            </label>
+            <label class="field">
+              <span>最終目標 (kg)</span>
+              <input type="number" id="set-final-goal" step="0.1">
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>3. 目標PFC微調整 ＆ 手動ロック</h3>
+          <div class="form-row-4">
+            <label class="field">
+              <span>上限 kcal</span>
+              <input type="number" id="set-target-kcal" step="10" min="800">
+            </label>
+            <label class="field">
+              <span>P 目標 (g)</span>
+              <input type="number" id="set-target-p" step="1" min="30">
+            </label>
+            <label class="field">
+              <span>F 上限 (g)</span>
+              <input type="number" id="set-target-f" step="1" min="15">
+            </label>
+            <label class="field">
+              <span>C 目標 (g)</span>
+              <input type="number" id="set-target-c" step="1" min="0">
+            </label>
+          </div>
+          <div class="settings-inline-actions">
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-manual-lock">
+              <span>手動ロック（モード切替や再計算で上書きしない）</span>
+            </label>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-reset-default-targets">
+              初期値 (1780 / 150 / 42 / 190) に戻す
+            </button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>4. 外部連携（Googleスプレッドシート / Gemini API）</h3>
+          <label class="field">
+            <span>GAS WebアプリURL</span>
+            <input type="url" id="set-gas-url" placeholder="https://script.google.com/macros/s/.../exec">
+          </label>
+          <label class="field">
+            <span>Gemini APIキー（ブラウザ内のみ保存）</span>
+            <div class="input-with-btn">
+              <input type="password" id="set-gemini-key" placeholder="AIza...">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-gemini-key">表示</button>
+            </div>
+          </label>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-pull">⬇️ GASから取得 (GET)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-push">⬆️ GASへ送信 (POST)</button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>5. バックアップ（JSON）</h3>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-json">📤 JSON書き出し</button>
+            <input type="file" id="input-import-json" accept="application/json,.json" class="sr-only">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-import-json">📥 JSON読み込み</button>
+          </div>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-block" id="btn-save-settings">設定を保存して閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== プリセット管理モーダル ==================== -->
+  <div class="modal-backdrop hidden" id="modal-presets" role="dialog" aria-modal="true" aria-labelledby="presets-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="presets-modal-title">✏️ 定番プリセット管理</h2>
+        <button type="button" class="btn-icon" id="btn-close-presets" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="preset-manage-form" class="stack-form">
+          <input type="hidden" id="pm-edit-id">
+          <label class="field">
+            <span>メニュー名</span>
+            <input type="text" id="pm-name" placeholder="例: 鶏むね肉 150g" required>
+          </label>
+          <div class="form-row-4">
+            <label class="field">
+              <span>kcal</span>
+              <input type="number" id="pm-kcal" min="0" step="1" required>
+            </label>
+            <label class="field">
+              <span>P (g)</span>
+              <input type="number" id="pm-p" min="0" step="0.1" required>
+            </label>
+            <label class="field">
+              <span>F (g)</span>
+              <input type="number" id="pm-f" min="0" step="0.1" required>
+            </label>
+            <label class="field">
+              <span>C (g)</span>
+              <input type="number" id="pm-c" min="0" step="0.1" required>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary btn-sm flex-1" id="btn-pm-save">プリセットに追加</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-pm-cancel">キャンセル</button>
+          </div>
+        </form>
+
+        <div class="pm-list-header">
+          <span>登録済みプリセット（↑↓で並び替え）</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-pm-reset">初期17件に戻す</button>
+        </div>
+        <div class="record-list" id="pm-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
