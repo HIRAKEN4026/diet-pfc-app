@@ -611,18 +611,6 @@
       noteEl.value = log.dailyNote || '';
     }
     document.getElementById('save-status-pill').textContent = '自動保存済み';
-
-    // 全体DOM確定後（縦スクロールバー確定後）に選択中チップ位置を調整
-    const activeChip = chipsEl.querySelector('.pattern-chip.active');
-    if (activeChip) {
-      const cRect = chipsEl.getBoundingClientRect();
-      const aRect = activeChip.getBoundingClientRect();
-      if (aRect.right > cRect.right) {
-        chipsEl.scrollLeft += aRect.right - cRect.right + 2;
-      } else if (aRect.left < cRect.left) {
-        chipsEl.scrollLeft -= cRect.left - aRect.left + 2;
-      }
-    }
   }
 
   async function changePatternForSelectedDate(newPatternId) {

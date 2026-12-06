@@ -54,6 +54,7 @@ body {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overscroll-behavior-y: contain;
+  overflow-x: clip;
 }
 
 button,
@@ -77,12 +78,14 @@ button {
 
 /* アプリ外枠（スマホ幅〜幅広スマホ最適化、PCでも中央表示） */
 .app-shell {
+  width: 100%;
   max-width: 560px;
   min-height: 100dvh;
   margin: 0 auto;
   background: var(--bg);
   padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 20px);
   position: relative;
+  overflow-x: clip;
 }
 
 .view-body {
@@ -90,6 +93,13 @@ button {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.view-body > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* スティッキー上部サマリー */
@@ -132,6 +142,7 @@ button {
 
 .date-picker-trigger {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -265,7 +276,7 @@ button {
 
 .pfc-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -273,12 +284,14 @@ button {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .pfc-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  flex-wrap: wrap;
   font-size: 11px;
   gap: 2px;
 }
@@ -325,6 +338,9 @@ button {
   border-radius: var(--radius-lg);
   padding: 14px;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .section-inline-header {
@@ -333,6 +349,8 @@ button {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
+  min-width: 0;
+  width: 100%;
 }
 
 .section-kicker {
@@ -340,44 +358,49 @@ button {
   font-weight: 700;
   color: var(--text-sub);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pattern-native-select {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 44px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
   background: var(--surface-sub);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pattern-chips {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.pattern-chips::-webkit-scrollbar {
-  display: none;
+  width: 100%;
 }
 
 .pattern-chip {
-  flex-shrink: 0;
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 999px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
   border: 1.5px solid var(--border-strong);
   background: var(--surface);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
   color: var(--text-sub);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  text-align: center;
+  word-break: break-word;
 }
 
 .pattern-chip.active {
@@ -669,6 +692,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1077,8 +1101,9 @@ button {
 .bottom-nav {
   position: fixed;
   bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   width: 100%;
   max-width: 560px;
   height: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
