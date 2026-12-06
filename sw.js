@@ -1,12 +1,12 @@
-const CACHE_NAME = 'meal-tracker-cache-v4';
+const CACHE_NAME = 'meal-tracker-cache-v5';
 const ASSETS = [
   './',
   './styles.css',
   './data.js',
   './app.js',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', event => {
