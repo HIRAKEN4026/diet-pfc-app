@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>食事パターン＆振り返りメモ</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- トースト通知 -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- タブ1: 今日の記録 -->
+    <main id="view-record" class="view active" aria-labelledby="tab-btn-record">
+      <!-- スティッキー上部サマリー -->
+      <header class="sticky-header">
+        <div class="date-bar">
+          <button type="button" id="btn-prev-day" class="icon-btn" aria-label="前日">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <label class="date-picker-trigger" for="record-date-input">
+            <span id="record-date-label" class="date-label-main">今日</span>
+            <span id="record-date-sub" class="date-label-sub">2026/12/06 (日)</span>
+            <input type="date" id="record-date-input" class="visually-hidden-date" aria-label="日付を選択">
+          </label>
+          <button type="button" id="btn-today-jump" class="today-pill" hidden>今日へ</button>
+          <button type="button" id="btn-next-day" class="icon-btn" aria-label="翌日">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <!-- リアルタイム摂取サマリー -->
+        <section class="summary-card" aria-label="摂取栄養サマリー">
+          <div class="summary-top-row">
+            <div class="kcal-block">
+              <span class="kcal-current" id="sum-kcal">0</span>
+              <span class="kcal-sep">/</span>
+              <span class="kcal-target" id="sum-target-kcal">1,480</span>
+              <span class="kcal-unit">kcal</span>
+            </div>
+            <div class="count-badge" id="sum-count-badge">
+              <span id="sum-done-count">0</span> / <span id="sum-total-count">0</span> 項目
+            </div>
+          </div>
+          <div class="kcal-progress-track" aria-hidden="true">
+            <div class="kcal-progress-fill" id="sum-kcal-bar" style="width: 0%"></div>
+          </div>
+          <div class="pfc-grid">
+            <div class="pfc-item pfc-p">
+              <div class="pfc-head">
+                <span class="pfc-name">P タンパク質</span>
+                <span class="pfc-val"><strong id="sum-p">0</strong>/<span id="sum-target-p">94</span>g</span>
+              </div>
+              <div class="pfc-bar"><div class="pfc-fill" id="bar-p" style="width:0%"></div></div>
+            </div>
+            <div class="pfc-item pfc-f">
+              <div class="pfc-head">
+                <span class="pfc-name">F 脂質</span>
+                <span class="pfc-val"><strong id="sum-f">0</strong>/<span id="sum-target-f">20</span>g</span>
+              </div>
+              <div class="pfc-bar"><div class="pfc-fill" id="bar-f" style="width:0%"></div></div>
+            </div>
+            <div class="pfc-item pfc-c">
+              <div class="pfc-head">
+                <span class="pfc-name">C 炭水化物</span>
+                <span class="pfc-val"><strong id="sum-c">0</strong>/<span id="sum-target-c">229</span>g</span>
+              </div>
+              <div class="pfc-bar"><div class="pfc-fill" id="bar-c" style="width:0%"></div></div>
+            </div>
+          </div>
+          <button type="button" id="summary-balance-bar" class="summary-balance-bar" aria-label="身体設定と必要エネルギー差"></button>
+        </section>
+      </header>
+
+      <div class="view-body">
+        <!-- パターン選択セクション -->
+        <section class="pattern-selector-card" aria-label="今日の食事パターン選択">
+          <div class="section-inline-header">
+            <span class="section-kicker">食事パターン</span>
+            <select id="pattern-select" class="pattern-native-select" aria-label="パターンを選択"></select>
+          </div>
+          <div id="pattern-chips" class="pattern-chips" role="radiogroup" aria-label="食事パターンのクイック選択"></div>
+        </section>
+
+        <!-- 時間帯ごとのチェックリスト -->
+        <div id="meal-sections-container" class="meal-sections"></div>
+
+        <!-- 今日の体重＆必要エネルギー差カード -->
+        <section class="card weight-balance-card" id="weight-balance-card" aria-label="今日の実測体重と必要量との差">
+          <div class="card-header-row">
+            <span class="card-title">⚖️ 今日の実測体重・必要量との差</span>
+            <button type="button" id="btn-open-profile-from-weight" class="inline-link-btn">⚙️ 身体設定</button>
+          </div>
+          <div class="weight-input-row">
+            <button type="button" id="btn-weight-minus" class="weight-step-btn" aria-label="体重を0.1kg減らす">−0.1</button>
+            <div class="weight-field-wrap">
+              <input type="number" id="daily-weight-input" class="weight-number-input" step="0.1" min="20" max="250" inputmode="decimal" placeholder="実測体重を入力" aria-label="今日の実測体重(kg)">
+              <span class="weight-unit">kg</span>
+            </div>
+            <button type="button" id="btn-weight-plus" class="weight-step-btn" aria-label="体重を0.1kg増やす">＋0.1</button>
+          </div>
+          <div class="weight-status-row">
+            <div id="weight-ref-hint" class="weight-ref-hint"></div>
+            <button type="button" id="btn-weight-clear" class="weight-clear-btn" hidden>クリア</button>
+          </div>
+          <div id="body-gap-panel" class="body-gap-panel"></div>
+        </section>
+
+        <!-- 1日の自由メモ欄 -->
+        <section class="card daily-note-card">
+          <div class="card-header-row">
+            <label for="daily-note-input" class="card-title">📝 今日の振り返り・体調メモ</label>
+            <span id="save-status-pill" class="save-pill">自動保存済み</span>
+          </div>
+          <textarea
+            id="daily-note-input"
+            class="note-textarea"
+            rows="3"
+            placeholder="例：体重64.2kg / 有酸素30分(4.5METs) / 空腹感少なく快適"
+          ></textarea>
+        </section>
+      </div>
+    </main>
+
+    <!-- タブ2: 振り返り -->
+    <main id="view-review" class="view" aria-labelledby="tab-btn-review" hidden>
+      <header class="page-header">
+        <div class="page-header-row">
+          <h1 class="page-title">振り返り・全項目一覧</h1>
+          <input type="date" id="review-date-input" class="review-date-input" aria-label="振り返る日付を指定">
+        </div>
+        <p class="page-subtitle">食べた・一部/置換・未達すべての項目を1日単位で確認できます</p>
+      </header>
+
+      <div class="view-body">
+        <!-- 1週間 / 1か月トレンドグラフ -->
+        <section class="card review-charts-card" id="review-charts-card" aria-label="体重・カロリー推移グラフ">
+          <div class="card-header-row">
+            <h2 class="card-title">📈 体重・カロリー推移</h2>
+            <div class="range-toggle" role="group" aria-label="表示期間">
+              <button type="button" class="range-btn active" data-range="7">1週間</button>
+              <button type="button" class="range-btn" data-range="30">1か月</button>
+            </div>
+          </div>
+          <div id="review-charts-body" class="review-charts-body"></div>
+        </section>
+
+        <!-- 直近の日別サマリーリスト -->
+        <section aria-label="記録日一覧">
+          <div class="section-label-row">
+            <h2 class="section-label">日別一覧（タップで詳細表示）</h2>
+            <span id="review-days-count" class="muted-text"></span>
+          </div>
+          <div id="review-day-cards" class="review-day-strip"></div>
+        </section>
+
+        <!-- 選択日のサマリー＆全項目詳細 -->
+        <section id="review-detail-section" class="review-detail-section" aria-label="選択日の全項目詳細"></section>
+      </div>
+    </main>
+
+    <!-- タブ3: パターン管理 -->
+    <main id="view-patterns" class="view" aria-labelledby="tab-btn-patterns" hidden>
+      <header class="page-header">
+        <div class="page-header-row">
+          <h1 class="page-title">パターン管理</h1>
+          <button type="button" id="btn-new-pattern" class="primary-btn compact-btn">＋ 新規作成</button>
+        </div>
+        <p class="page-subtitle">献立の追加・複製・品目ごとの栄養編集・データバックアップ</p>
+      </header>
+
+      <div class="view-body">
+        <div id="patterns-list" class="patterns-list"></div>
+
+        <!-- 身体データ・必要量設定カード -->
+        <section class="card profile-summary-card" aria-label="身体設定">
+          <div class="card-header-row">
+            <h2 class="card-title">⚖️ 身体データ・必要量設定</h2>
+            <button type="button" id="btn-open-profile-from-manage" class="secondary-btn compact-btn">設定を編集</button>
+          </div>
+          <div id="manage-profile-summary" class="manage-profile-summary"></div>
+        </section>
+
+        <!-- JSONバックアップ / 復元 -->
+        <section class="card backup-card" aria-label="データ管理">
+          <h2 class="card-title">💾 データバックアップ・復元（JSON）</h2>
+          <p class="backup-desc">ブラウザ内の記録・パターンをJSONファイルとして保存したり、別端末へ復元できます。</p>
+          <div class="backup-actions">
+            <button type="button" id="btn-export-json" class="secondary-btn">JSONエクスポート</button>
+            <button type="button" id="btn-copy-json" class="secondary-btn">JSONをコピー</button>
+            <button type="button" id="btn-open-import" class="secondary-btn">JSONインポート</button>
+            <button type="button" id="btn-restore-defaults" class="danger-outline-btn">初期4パターンを再追加</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- 下部固定ナビゲーション（片手親指操作） -->
+    <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <button type="button" id="tab-btn-record" class="nav-btn active" data-tab="record">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>今日の記録</span>
+      </button>
+      <button type="button" id="tab-btn-review" class="nav-btn" data-tab="review">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></svg>
+        <span>振り返り</span>
+      </button>
+      <button type="button" id="tab-btn-patterns" class="nav-btn" data-tab="patterns">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>パターン管理</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ボトムシート: 品目ステータス・補足メモ編集 -->
+  <div id="item-sheet-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="item-sheet-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <span id="item-sheet-slot" class="sheet-kicker">朝</span>
+          <h2 id="item-sheet-title" class="sheet-title">品目名</h2>
+        </div>
+        <button type="button" id="item-sheet-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="field-group">
+          <span class="field-label">ステータス</span>
+          <div class="status-segmented" id="item-status-buttons">
+            <button type="button" class="status-seg-btn" data-status="done">✅ 食べた</button>
+            <button type="button" class="status-seg-btn" data-status="partial">🔶 一部・置換</button>
+            <button type="button" class="status-seg-btn" data-status="missed">❌ 未達</button>
+            <button type="button" class="status-seg-btn" data-status="pending">⬜ 未食</button>
+          </div>
+        </div>
+
+        <div class="field-group" id="item-ratio-group">
+          <div class="field-label-row">
+            <span class="field-label">摂取量の目安（集計に反映）</span>
+            <span id="item-calc-preview" class="muted-text"></span>
+          </div>
+          <div class="ratio-chips">
+            <button type="button" class="ratio-chip" data-ratio="1">100%</button>
+            <button type="button" class="ratio-chip" data-ratio="0.75">75%</button>
+            <button type="button" class="ratio-chip" data-ratio="0.5">50%</button>
+            <button type="button" class="ratio-chip" data-ratio="0.25">25%</button>
+            <button type="button" class="ratio-chip" data-ratio="0">0%</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="item-memo-input" class="field-label">補足・置き換えメモ</label>
+          <textarea id="item-memo-input" class="note-textarea" rows="2" placeholder="例：塩麹鶏むね肉160gに置換 / ご飯150gにした"></textarea>
+          <div id="quick-memo-chips" class="quick-memo-chips"></div>
+        </div>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" id="item-sheet-save" class="primary-btn full-btn">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムシート / フルモーダル: パターン編集・作成 -->
+  <div id="pattern-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet tall-sheet" role="dialog" aria-modal="true" aria-labelledby="pattern-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="pattern-modal-title" class="sheet-title">パターン編集</h2>
+        <button type="button" id="pattern-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="field-group">
+          <label for="edit-pattern-name" class="field-label">パターン名</label>
+          <input type="text" id="edit-pattern-name" class="text-input" placeholder="例：前半・和風梅しそ">
+        </div>
+        <div class="field-group">
+          <label for="edit-pattern-desc" class="field-label">メモ / 概要（任意・空欄なら自動表記）</label>
+          <input type="text" id="edit-pattern-desc" class="text-input" placeholder="例：約1,480kcal / 減量前半用">
+        </div>
+
+        <div class="editor-totals-bar" id="editor-totals-bar">
+          合計: <strong id="ed-kcal">0</strong> kcal ｜
+          P:<strong id="ed-p">0</strong>g /
+          F:<strong id="ed-f">0</strong>g /
+          C:<strong id="ed-c">0</strong>g
+        </div>
+
+        <div id="editor-slots-container" class="editor-slots"></div>
+      </div>
+
+      <div class="sheet-footer dual-footer">
+        <button type="button" id="pattern-modal-cancel" class="secondary-btn">キャンセル</button>
+        <button type="button" id="pattern-modal-save" class="primary-btn">パターンを保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムシート: JSONインポート -->
+  <div id="import-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="import-modal-title" class="sheet-title">JSONインポート（復元）</h2>
+        <button type="button" id="import-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-group">
+          <label for="import-file-input" class="field-label">JSONファイルを選択</label>
+          <input type="file" id="import-file-input" accept=".json,application/json" class="file-input">
+        </div>
+        <div class="field-group">
+          <label for="import-text-input" class="field-label">またはJSONテキストを貼り付け</label>
+          <textarea id="import-text-input" class="note-textarea mono-area" rows="5" placeholder='{"patterns": [...], "logs": {...}}'></textarea>
+        </div>
+      </div>
+      <div class="sheet-footer dual-footer">
+        <button type="button" id="import-modal-cancel" class="secondary-btn">キャンセル</button>
+        <button type="button" id="import-modal-confirm" class="primary-btn">復元を実行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムシート: 身体データ設定 -->
+  <div id="profile-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <span class="sheet-kicker">必要エネルギー・PFC目安の算出</span>
+          <h2 id="profile-modal-title" class="sheet-title">身体データ設定</h2>
+        </div>
+        <button type="button" id="profile-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="profile-grid-2">
+          <div class="field-group">
+            <label for="prof-height" class="field-label">身長 (cm)</label>
+            <input type="number" id="prof-height" class="text-input" step="0.1" min="100" max="230" inputmode="decimal" placeholder="170">
+          </div>
+          <div class="field-group">
+            <label for="prof-base-weight" class="field-label">基準体重 (kg)</label>
+            <input type="number" id="prof-base-weight" class="text-input" step="0.1" min="25" max="250" inputmode="decimal" placeholder="65.0">
+          </div>
+          <div class="field-group">
+            <label for="prof-age" class="field-label">年齢 (歳)</label>
+            <input type="number" id="prof-age" class="text-input" step="1" min="10" max="110" inputmode="numeric" placeholder="30">
+          </div>
+          <div class="field-group">
+            <span class="field-label">性別</span>
+            <div class="sex-toggle" id="prof-sex-toggle">
+              <button type="button" class="sex-btn" data-sex="male">男性</button>
+              <button type="button" class="sex-btn" data-sex="female">女性</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="prof-activity" class="field-label">日常の活動レベル（消費エネルギー算出）</label>
+          <select id="prof-activity" class="pattern-native-select"></select>
+        </div>
+
+        <div class="profile-grid-2">
+          <div class="field-group">
+            <label for="prof-protein-per-kg" class="field-label">P目安 (体重1kgあたり)</label>
+            <select id="prof-protein-per-kg" class="pattern-native-select">
+              <option value="1.4">1.4 g/kg (標準)</option>
+              <option value="1.6">1.6 g/kg (運動)</option>
+              <option value="1.8">1.8 g/kg (減量・筋トレ)</option>
+              <option value="2.0">2.0 g/kg (高タンパク)</option>
+              <option value="2.2">2.2 g/kg (ハード)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="prof-fat-percent" class="field-label">F目安 (消費kcal比)</label>
+            <select id="prof-fat-percent" class="pattern-native-select">
+              <option value="20">20% (低脂質)</option>
+              <option value="25">25% (標準)</option>
+              <option value="30">30% (やや高め)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="profile-live-preview" class="editor-totals-bar"></div>
+      </div>
+      <div class="sheet-footer dual-footer">
+        <button type="button" id="profile-modal-cancel" class="secondary-btn">キャンセル</button>
+        <button type="button" id="profile-modal-save" class="primary-btn">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用確認モーダル -->
+  <div id="confirm-modal-backdrop" class="sheet-backdrop center-modal" hidden>
+    <div class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <h2 id="confirm-title" class="confirm-title">確認</h2>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel-btn" class="secondary-btn">キャンセル</button>
+        <button type="button" id="confirm-ok-btn" class="primary-btn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
