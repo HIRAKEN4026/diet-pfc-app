@@ -87,9 +87,11 @@
   let editingItemContext = null; // { date, itemId }
   let editingPatternDraft = null; // { mode: 'create' | 'edit', pattern }
   let profileDraftSex = 'male';
+  let activeShopId = 'joyfull';
   let joyfullTargetSlot = 'lunch';
   let joyfullCategory = 'all';
   let joyfullSearchQuery = '';
+  let joyfullServings = 1;
   let confirmResolver = null;
   let toastTimer = null;
   let noteSaveTimer = null;
@@ -261,7 +263,7 @@
       const entry = getEntry(log, item.id);
       let factor = 0;
       if (entry.status === 'done') {
-        factor = 1;
+        factor = typeof entry.ratio === 'number' ? entry.ratio : 1;
         doneCount += 1;
       } else if (entry.status === 'partial') {
         factor = typeof entry.ratio === 'number' ? entry.ratio : 0.5;
@@ -563,14 +565,28 @@
           else if (entry.status === 'partial') checkGlyph = '△';
           else if (entry.status === 'missed') checkGlyph = '✕';
 
-          const sourceTag = item.source === 'joyfull'
-            ? `<span class="item-source-tag">Joyfull</span>`
-            : '';
+          let sourceTag = '';
+          if (item.source === 'joyfull') {
+            sourceTag = `<span class="item-source-tag">Joyfull</span>`;
+          } else if (item.source === 'ringerhut') {
+            sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span>`;
+          }
+
+          const activeFactor = entry.status === 'done'
+            ? (typeof entry.ratio === 'number' ? entry.ratio : 1)
+            : (entry.status === 'partial' ? (typeof entry.ratio === 'number' ? entry.ratio : 0.5) : 1);
+
+          const isAdjusted = (entry.status === 'done' || entry.status === 'partial') && activeFactor !== 1;
+          const dispKcal = Math.round((Number(item.kcal) || 0) * activeFactor);
+          const dispP = formatNum((Number(item.p) || 0) * activeFactor);
+          const dispF = formatNum((Number(item.f) || 0) * activeFactor);
+          const dispC = formatNum((Number(item.c) || 0) * activeFactor);
 
           let statusTag = '';
-          if (entry.status === 'partial') {
-            const pct = Math.round((typeof entry.ratio === 'number' ? entry.ratio : 0.5) * 100);
-            statusTag = `<span class="item-status-tag tag-partial">一部/置換 (${pct}%)</span>`;
+          if (isAdjusted) {
+            statusTag = `<span class="item-status-tag tag-partial">${formatNum(activeFactor)}人前</span>`;
+          } else if (entry.status === 'partial') {
+            statusTag = `<span class="item-status-tag tag-partial">一部/置換</span>`;
           } else if (entry.status === 'missed') {
             statusTag = `<span class="item-status-tag tag-missed">未達</span>`;
           }
@@ -588,15 +604,16 @@
                   <div class="item-meta">
                     ${sourceTag}
                     ${statusTag}
-                    <span>${Math.round(item.kcal)}kcal</span>
-                    <span>P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)}</span>
+                    <span><strong>${dispKcal}kcal</strong></span>
+                    <span>P${dispP} / F${dispF} / C${dispC}</span>
+                    ${isAdjusted ? `<span>(1人前 ${Math.round(item.kcal)})</span>` : ''}
                   </div>
                   ${memoHtml}
                 </div>
               </button>
-              <button type="button" class="item-edit-btn ${entry.memo || entry.status === 'partial' || entry.status === 'missed' ? 'has-memo' : ''}" data-action="open-item-sheet" data-item-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}のメモと詳細編集">
+              <button type="button" class="item-edit-btn ${entry.memo || entry.status === 'partial' || entry.status === 'missed' || isAdjusted ? 'has-memo' : ''}" data-action="open-item-sheet" data-item-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}の分量・メモ編集">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                <span>メモ</span>
+                <span>分量/メモ</span>
               </button>
             </div>
           `;
@@ -612,7 +629,7 @@
               <span class="meal-count-pill ${allSlotDone ? 'done' : ''}">${slotDoneCount}/${slotItems.length}</span>
             </div>
             <div class="slot-header-actions">
-              <button type="button" class="slot-joy-btn" data-action="open-joyfull-slot" data-slot="${slot.id}">＋Joyfull</button>
+              <button type="button" class="slot-joy-btn" data-action="open-joyfull-slot" data-slot="${slot.id}">＋外食</button>
               <button type="button" class="slot-batch-btn" data-action="toggle-slot" data-slot="${slot.id}">
                 ${allSlotDone ? 'まとめて解除' : 'まとめて完了'}
               </button>
@@ -737,7 +754,13 @@
     });
 
     const ratioGroup = document.getElementById('item-ratio-group');
-    ratioGroup.hidden = status !== 'partial';
+    const showServings = status === 'done' || status === 'partial';
+    ratioGroup.hidden = !showServings;
+
+    const srvInput = document.getElementById('item-servings-input');
+    if (document.activeElement !== srvInput) {
+      srvInput.value = String(ratio);
+    }
 
     document.querySelectorAll('#item-ratio-group .ratio-chip').forEach(btn => {
       btn.classList.toggle('active', Number(btn.dataset.ratio) === Number(ratio));
@@ -746,7 +769,9 @@
     const preview = document.getElementById('item-calc-preview');
     const calcKcal = Math.round((Number(item.kcal) || 0) * ratio);
     const calcP = formatNum((Number(item.p) || 0) * ratio);
-    preview.textContent = `約 ${calcKcal} kcal / P ${calcP}g`;
+    const calcF = formatNum((Number(item.f) || 0) * ratio);
+    const calcC = formatNum((Number(item.c) || 0) * ratio);
+    preview.textContent = `${calcKcal}kcal (P${calcP}/F${calcF}/C${calcC})`;
   }
 
   function saveItemSheet() {
@@ -755,12 +780,19 @@
     const log = getOrCreateDayLog(date);
     const memo = document.getElementById('item-memo-input').value.trim();
 
+    let finalStatus = status;
     let finalRatio = 0;
-    if (status === 'done') finalRatio = 1;
-    else if (status === 'partial') finalRatio = ratio;
+    if (status === 'done' || status === 'partial') {
+      finalRatio = Math.max(0, Math.min(10, round1(Number(ratio))));
+      if (finalRatio === 0) {
+        finalStatus = 'missed';
+      } else if (finalRatio !== 1 && status === 'done') {
+        finalStatus = 'partial';
+      }
+    }
 
     log.entries[item.id] = {
-      status,
+      status: finalStatus,
       ratio: finalRatio,
       memo
     };
@@ -842,8 +874,43 @@
     ['蕎麦', 'そば'],
     ['そば', 'そば'],
     ['うどん', 'うどん'],
-    ['珈琲', 'こーひー']
+    ['珈琲', 'こーひー'],
+    ['長崎', 'ながさき'],
+    ['皿', 'さら'],
+    ['減塩', 'げんえん'],
+    ['鶏白湯', 'とりぱいたん'],
+    ['鴨', 'かも'],
+    ['牡蠣', 'かき'],
+    ['貝', 'かい'],
+    ['チャーハン', 'ちゃーはん'],
+    ['太めん', 'ふとめん'],
+    ['麺', 'めん'],
+    ['少なめ', 'すくなめ'],
+    ['増量', 'ぞうりょう'],
+    ['煮干し', 'にぼし'],
+    ['背脂', 'せあぶら'],
+    ['杏仁豆腐', 'あんにんどうふ'],
+    ['丼', 'どん どんぶり']
   ];
+
+  function getRestaurantConfig(shopId = activeShopId) {
+    if (shopId === 'ringerhut') {
+      return {
+        id: 'ringerhut',
+        label: 'リンガーハット',
+        kicker: 'リンガーハット公式（2026年12月3日版）',
+        categories: window.RINGERHUT_CATEGORIES || [],
+        items: window.RINGERHUT_MENU_ITEMS || []
+      };
+    }
+    return {
+      id: 'joyfull',
+      label: 'ジョイフル',
+      kicker: 'ジョイフル公式（2026年12月1日版）',
+      categories: window.JOYFULL_CATEGORIES || [],
+      items: window.JOYFULL_MENU_ITEMS || []
+    };
+  }
 
   function normalizeSearchText(str) {
     return String(str || '')
@@ -871,28 +938,48 @@
     return 'dinner';
   }
 
-  function openJoyfullModal(slotId = null) {
-    joyfullTargetSlot = slotId || detectDefaultSlotByHour();
-    joyfullSearchQuery = '';
-    const hasRecent = (state.joyfullRecentIds || []).length > 0;
-    if (!['all', 'recent'].includes(joyfullCategory)) {
-      joyfullCategory = 'all';
-    } else if (hasRecent && joyfullCategory === 'all') {
-      // keep 'all' so user sees full catalog, or recent is easily selectable in dropdown
-    }
-
+  function renderRestaurantCategoryOptions() {
+    const shop = getRestaurantConfig(activeShopId);
     const catSelect = document.getElementById('joy-category-select');
-    const cats = window.JOYFULL_CATEGORIES || [];
+    const recentItems = (state.joyfullRecentIds || []).filter(id => shop.items.some(it => it.id === id));
     const options = [];
-    options.push(`<option value="all">すべて (${(window.JOYFULL_MENU_ITEMS || []).length}品)</option>`);
-    if (hasRecent) {
-      options.push(`<option value="recent">★ 最近使ったメニュー (${state.joyfullRecentIds.length}品)</option>`);
+    options.push(`<option value="all">すべて (${shop.items.length}品)</option>`);
+    if (recentItems.length > 0) {
+      options.push(`<option value="recent">★ 最近使ったメニュー (${recentItems.length}品)</option>`);
     }
-    cats.filter(c => c.id !== 'all').forEach(c => {
+    shop.categories.filter(c => c.id !== 'all').forEach(c => {
       options.push(`<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`);
     });
     catSelect.innerHTML = options.join('');
+    if (!Array.from(catSelect.options).some(o => o.value === joyfullCategory)) {
+      joyfullCategory = 'all';
+    }
     catSelect.value = joyfullCategory;
+  }
+
+  function updateRestaurantServingsUI() {
+    document.querySelectorAll('#joy-servings-chips .joy-srv-chip').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.srv) === Number(joyfullServings));
+    });
+    const inputEl = document.getElementById('joy-servings-input');
+    if (document.activeElement !== inputEl) {
+      inputEl.value = String(joyfullServings);
+    }
+  }
+
+  function openJoyfullModal(slotId = null) {
+    joyfullTargetSlot = slotId || detectDefaultSlotByHour();
+    joyfullSearchQuery = '';
+    joyfullServings = 1;
+    joyfullCategory = 'all';
+
+    document.querySelectorAll('#shop-select-tabs .shop-tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.shop === activeShopId);
+    });
+    document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
+
+    renderRestaurantCategoryOptions();
+    updateRestaurantServingsUI();
 
     const searchInput = document.getElementById('joy-search-input');
     searchInput.value = '';
@@ -916,7 +1003,8 @@
   function renderJoyfullMenuList() {
     const listEl = document.getElementById('joy-menu-list');
     const countEl = document.getElementById('joy-result-count');
-    const allItems = window.JOYFULL_MENU_ITEMS || [];
+    const shop = getRestaurantConfig(activeShopId);
+    const allItems = shop.items;
     const tokens = String(joyfullSearchQuery || '')
       .trim()
       .split(/\s+/)
@@ -940,10 +1028,15 @@
       });
     }
 
-    countEl.textContent = `${filtered.length}件ヒット`;
+    const totalHits = filtered.length;
+    const maxRender = 120;
+    const visibleItems = filtered.slice(0, maxRender);
+    countEl.textContent = totalHits > maxRender
+      ? `${totalHits}件中 先頭${maxRender}件を表示（検索で絞り込めます）`
+      : `${totalHits}件ヒット`;
 
-    if (filtered.length === 0) {
-      listEl.innerHTML = '<div class="empty-state">該当するジョイフルのメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>';
+    if (visibleItems.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">該当する${escapeHtml(shop.label)}のメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>`;
       return;
     }
 
@@ -955,17 +1048,26 @@
       }
     });
 
-    listEl.innerHTML = filtered
+    const srv = Math.max(0.1, Number(joyfullServings) || 1);
+    const isScaled = srv !== 1;
+
+    listEl.innerHTML = visibleItems
       .map(item => {
         const count = addedCounts[item.id] || 0;
-        const btnLabel = count > 0 ? `✓ 追加済み(${count})` : '＋ 追加';
+        const btnLabel = count > 0 ? `✓ 追加(${count})` : '＋ 追加';
         const btnClass = count > 0 ? 'joy-add-btn added' : 'joy-add-btn';
+        const dispKcal = Math.round(item.kcal * srv);
+        const dispP = formatNum(item.p * srv);
+        const dispF = formatNum(item.f * srv);
+        const dispC = formatNum(item.c * srv);
+        const prefix = isScaled ? `${formatNum(srv)}人前: ` : '';
+        const baseNote = isScaled ? ` (1人前 ${item.kcal})` : '';
         return `
           <div class="joy-menu-card">
             <div class="joy-menu-info">
               <div class="joy-menu-name">${escapeHtml(item.name)}</div>
               <div class="joy-menu-meta">
-                <strong>${item.kcal}kcal</strong> ・ P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)}
+                ${prefix}<strong>${dispKcal}kcal</strong> ・ P${dispP} / F${dispF} / C${dispC}${baseNote}
               </div>
             </div>
             <button type="button" class="${btnClass}" data-joy-id="${escapeHtml(item.id)}">${btnLabel}</button>
@@ -975,19 +1077,21 @@
       .join('');
   }
 
-  function addJoyfullMenuItem(joyId) {
-    const item = (window.JOYFULL_MENU_ITEMS || []).find(it => it.id === joyId);
+  function addJoyfullMenuItem(menuId) {
+    const shop = getRestaurantConfig(activeShopId);
+    const item = shop.items.find(it => it.id === menuId);
     if (!item) return;
 
+    const srv = Math.max(0.1, Math.min(10, round1(Number(joyfullServings) || 1)));
     const log = getOrCreateDayLog(selectedDate);
     if (!Array.isArray(log.extraItems)) {
       log.extraItems = [];
     }
-    const newId = uid('joy');
+    const newId = uid('ext');
     log.extraItems.push({
       id: newId,
       joyfullId: item.id,
-      source: 'joyfull',
+      source: shop.id,
       slot: joyfullTargetSlot,
       name: item.name,
       kcal: item.kcal,
@@ -996,22 +1100,23 @@
       c: item.c
     });
     log.entries[newId] = {
-      status: 'done',
-      ratio: 1,
-      memo: 'ジョイフルメニュー'
+      status: srv === 1 ? 'done' : 'partial',
+      ratio: srv,
+      memo: `${shop.label}メニュー`
     };
     log.updatedAt = new Date().toISOString();
 
     const recent = (state.joyfullRecentIds || []).filter(id => id !== item.id);
     recent.unshift(item.id);
-    state.joyfullRecentIds = recent.slice(0, 12);
+    state.joyfullRecentIds = recent.slice(0, 15);
 
     saveState();
     renderRecordView();
     renderJoyfullMenuList();
 
     const slotLabel = MEAL_SLOTS.find(s => s.id === joyfullTargetSlot)?.label || '';
-    showToast(`「${item.name}」を${slotLabel}に追加しました`);
+    const srvText = srv === 1 ? '' : `（${formatNum(srv)}人前）`;
+    showToast(`「${item.name}」${srvText}を${slotLabel}に追加しました`);
   }
 
   // --- タブ2: 振り返り レンダリング ---
@@ -1429,14 +1534,13 @@
           let effectiveRatio = 0;
 
           if (entry.status === 'done') {
+            effectiveRatio = typeof entry.ratio === 'number' ? entry.ratio : 1;
             pillClass = 'pill-done';
-            pillText = '✅ 食べた';
-            effectiveRatio = 1;
+            pillText = effectiveRatio === 1 ? '✅ 食べた' : `✅ ${formatNum(effectiveRatio)}人前`;
           } else if (entry.status === 'partial') {
             pillClass = 'pill-partial';
-            const pct = Math.round((typeof entry.ratio === 'number' ? entry.ratio : 0.5) * 100);
-            pillText = `🔶 一部/置換 ${pct}%`;
             effectiveRatio = typeof entry.ratio === 'number' ? entry.ratio : 0.5;
+            pillText = `🔶 ${formatNum(effectiveRatio)}人前`;
           } else if (entry.status === 'missed') {
             pillClass = 'pill-missed';
             pillText = '❌ 未達';
@@ -1444,13 +1548,19 @@
           }
 
           const actualKcal = Math.round((Number(item.kcal) || 0) * effectiveRatio);
+          const actualP = formatNum((Number(item.p) || 0) * effectiveRatio);
+          const actualF = formatNum((Number(item.f) || 0) * effectiveRatio);
+          const actualC = formatNum((Number(item.c) || 0) * effectiveRatio);
           const memoHtml = entry.memo
             ? `<div class="review-item-memo">💬 ${escapeHtml(entry.memo)}</div>`
             : '';
 
-          const sourceTag = item.source === 'joyfull'
-            ? `<span class="item-source-tag">Joyfull</span> `
-            : '';
+          let sourceTag = '';
+          if (item.source === 'joyfull') {
+            sourceTag = `<span class="item-source-tag">Joyfull</span> `;
+          } else if (item.source === 'ringerhut') {
+            sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span> `;
+          }
 
           return `
             <div class="review-item-row">
@@ -1459,8 +1569,8 @@
                 <span class="status-pill ${pillClass}">${pillText}</span>
               </div>
               <div class="review-item-meta">
-                予定: ${Math.round(item.kcal)}kcal (P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)})
-                ${effectiveRatio > 0 && effectiveRatio < 1 ? ` → 実摂取: ${actualKcal}kcal` : ''}
+                1人前: ${Math.round(item.kcal)}kcal (P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)})
+                ${effectiveRatio > 0 && effectiveRatio !== 1 ? ` → 実摂取: <strong>${actualKcal}kcal</strong> (P${actualP}/F${actualF}/C${actualC})` : ''}
               </div>
               ${memoHtml}
             </div>
@@ -1945,15 +2055,35 @@
       const btn = e.target.closest('.status-seg-btn');
       if (!btn || !editingItemContext) return;
       editingItemContext.status = btn.dataset.status;
-      if (editingItemContext.status === 'partial' && (editingItemContext.ratio === 0 || editingItemContext.ratio === 1)) {
+      if (editingItemContext.status === 'done' && editingItemContext.ratio === 0) {
+        editingItemContext.ratio = 1;
+      } else if (editingItemContext.status === 'partial' && (editingItemContext.ratio === 0 || editingItemContext.ratio === 1)) {
         editingItemContext.ratio = 0.5;
       }
       updateItemSheetStatusUI();
+    });
+    document.getElementById('item-servings-input').addEventListener('input', e => {
+      if (!editingItemContext) return;
+      const raw = e.target.value.trim();
+      if (raw === '') return;
+      const num = Math.max(0, Math.min(10, Number(raw)));
+      if (!Number.isNaN(num)) {
+        editingItemContext.ratio = num;
+        if (num !== 1 && editingItemContext.status === 'done') {
+          editingItemContext.status = 'partial';
+        }
+        updateItemSheetStatusUI();
+      }
     });
     document.getElementById('item-ratio-group').addEventListener('click', e => {
       const btn = e.target.closest('.ratio-chip');
       if (!btn || !editingItemContext) return;
       editingItemContext.ratio = Number(btn.dataset.ratio);
+      if (editingItemContext.ratio !== 1 && editingItemContext.status === 'done') {
+        editingItemContext.status = 'partial';
+      } else if (editingItemContext.ratio === 1 && editingItemContext.status === 'partial') {
+        editingItemContext.status = 'done';
+      }
       updateItemSheetStatusUI();
     });
     document.getElementById('quick-memo-chips').addEventListener('click', e => {
@@ -1971,12 +2101,41 @@
     document.getElementById('item-sheet-save').addEventListener('click', saveItemSheet);
     document.getElementById('item-sheet-delete').addEventListener('click', deleteEditingExtraItem);
 
-    // ジョイフルメニュー選択シート
+    // 外食メニュー選択シート（ジョイフル・リンガーハット）
     document.getElementById('btn-open-joyfull').addEventListener('click', () => openJoyfullModal());
     document.getElementById('joyfull-modal-close').addEventListener('click', closeJoyfullModal);
     document.getElementById('joyfull-modal-done').addEventListener('click', closeJoyfullModal);
     document.getElementById('joyfull-modal-backdrop').addEventListener('click', e => {
       if (e.target.id === 'joyfull-modal-backdrop') closeJoyfullModal();
+    });
+    document.getElementById('shop-select-tabs').addEventListener('click', e => {
+      const btn = e.target.closest('.shop-tab-btn');
+      if (!btn) return;
+      activeShopId = btn.dataset.shop;
+      joyfullCategory = 'all';
+      document.querySelectorAll('#shop-select-tabs .shop-tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.shop === activeShopId);
+      });
+      document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
+      renderRestaurantCategoryOptions();
+      renderJoyfullMenuList();
+    });
+    document.getElementById('joy-servings-chips').addEventListener('click', e => {
+      const btn = e.target.closest('.joy-srv-chip');
+      if (!btn) return;
+      joyfullServings = Number(btn.dataset.srv) || 1;
+      updateRestaurantServingsUI();
+      renderJoyfullMenuList();
+    });
+    document.getElementById('joy-servings-input').addEventListener('input', e => {
+      const raw = e.target.value.trim();
+      if (raw === '') return;
+      const num = Math.max(0.1, Math.min(10, Number(raw)));
+      if (!Number.isNaN(num)) {
+        joyfullServings = num;
+        updateRestaurantServingsUI();
+        renderJoyfullMenuList();
+      }
     });
     document.getElementById('joy-slot-tabs').addEventListener('click', e => {
       const btn = e.target.closest('.joy-slot-btn');

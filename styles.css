@@ -1280,10 +1280,43 @@ button {
   color: var(--text);
 }
 
+.servings-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.servings-number-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.servings-number-input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  background: var(--surface);
+}
+
+.servings-unit {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
 .ratio-chips {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .ratio-chip {
@@ -1291,8 +1324,9 @@ button {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface-sub);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
+  padding: 2px;
 }
 
 .ratio-chip.active {
@@ -2087,6 +2121,11 @@ button {
   font-size: 15px;
 }
 
+.joy-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .joy-search-input:focus {
   outline: 2px solid var(--primary);
   outline-offset: -1px;
@@ -2178,4 +2217,98 @@ button {
   background: var(--done-bg);
   color: var(--done-text);
   border: 1px solid var(--done-border);
+}
+
+/* お店切替タブ・分量バー */
+.shop-switch-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.shop-tab-btn {
+  min-height: 42px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+}
+
+.shop-tab-btn.active {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.joy-servings-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.joy-servings-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.joy-servings-chips {
+  display: flex;
+  gap: 4px;
+}
+
+.joy-srv-chip {
+  min-width: 40px;
+  min-height: 38px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.joy-srv-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.joy-srv-input-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.joy-srv-input-wrap span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.joy-srv-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-source-tag.tag-ringerhut {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
 }

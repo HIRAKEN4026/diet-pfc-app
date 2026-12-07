@@ -90,11 +90,11 @@
           <div id="pattern-chips" class="pattern-chips" role="radiogroup" aria-label="食事パターンのクイック選択"></div>
         </section>
 
-        <!-- ジョイフルメニュー追加バー -->
+        <!-- 外食メニュー追加バー -->
         <button type="button" id="btn-open-joyfull" class="joyfull-launch-btn">
           <span class="joyfull-launch-left">
-            <span class="joyfull-badge-pill">Joyfull</span>
-            <span>ジョイフルのメニューを追加</span>
+            <span class="joyfull-badge-pill">外食</span>
+            <span>ジョイフル・リンガーハットから追加</span>
           </span>
           <span class="joyfull-launch-arrow">＋ 選ぶ</span>
         </button>
@@ -254,15 +254,20 @@
 
         <div class="field-group" id="item-ratio-group">
           <div class="field-label-row">
-            <span class="field-label">摂取量の目安（集計に反映）</span>
+            <span class="field-label">食べた量（1人前＝1.0 で自動計算）</span>
             <span id="item-calc-preview" class="muted-text"></span>
           </div>
+          <div class="servings-input-row">
+            <input type="number" id="item-servings-input" class="servings-number-input" step="0.1" min="0" max="10" inputmode="decimal" placeholder="1">
+            <span class="servings-unit">人前</span>
+          </div>
           <div class="ratio-chips">
-            <button type="button" class="ratio-chip" data-ratio="1">100%</button>
-            <button type="button" class="ratio-chip" data-ratio="0.75">75%</button>
-            <button type="button" class="ratio-chip" data-ratio="0.5">50%</button>
-            <button type="button" class="ratio-chip" data-ratio="0.25">25%</button>
-            <button type="button" class="ratio-chip" data-ratio="0">0%</button>
+            <button type="button" class="ratio-chip" data-ratio="0.25">0.25</button>
+            <button type="button" class="ratio-chip" data-ratio="0.5">0.5</button>
+            <button type="button" class="ratio-chip" data-ratio="0.75">0.75</button>
+            <button type="button" class="ratio-chip" data-ratio="1">1人前</button>
+            <button type="button" class="ratio-chip" data-ratio="1.5">1.5</button>
+            <button type="button" class="ratio-chip" data-ratio="2">2</button>
           </div>
         </div>
 
@@ -410,19 +415,24 @@
     </div>
   </div>
 
-  <!-- ボトムシート: ジョイフルメニュー選択 -->
+  <!-- ボトムシート: 外食メニュー選択（ジョイフル・リンガーハット） -->
   <div id="joyfull-modal-backdrop" class="sheet-backdrop" hidden>
     <div class="bottom-sheet tall-sheet" role="dialog" aria-modal="true" aria-labelledby="joyfull-modal-title">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
         <div>
-          <span class="sheet-kicker">公式栄養成分（2026年12月版）</span>
-          <h2 id="joyfull-modal-title" class="sheet-title">🍽️ ジョイフルから追加</h2>
+          <span id="joyfull-modal-kicker" class="sheet-kicker">公式栄養成分（2026年12月版）</span>
+          <h2 id="joyfull-modal-title" class="sheet-title">🍽️ 外食メニューから追加</h2>
         </div>
         <button type="button" id="joyfull-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
       </div>
 
       <div class="joy-controls">
+        <div class="shop-switch-tabs" id="shop-select-tabs" role="tablist" aria-label="お店を選択">
+          <button type="button" class="shop-tab-btn active" data-shop="joyfull">🟡 ジョイフル</button>
+          <button type="button" class="shop-tab-btn" data-shop="ringerhut">🔴 リンガーハット</button>
+        </div>
+
         <div class="joy-slot-tabs" id="joy-slot-tabs" role="radiogroup" aria-label="追加先の時間帯">
           <button type="button" class="joy-slot-btn" data-slot="morning">🌅 朝</button>
           <button type="button" class="joy-slot-btn" data-slot="lunch">☀️ 昼</button>
@@ -430,12 +440,25 @@
           <button type="button" class="joy-slot-btn" data-slot="dinner">🌙 夕</button>
         </div>
 
+        <div class="joy-servings-bar">
+          <span class="joy-servings-label">分量</span>
+          <div class="joy-servings-chips" id="joy-servings-chips">
+            <button type="button" class="joy-srv-chip" data-srv="0.5">0.5</button>
+            <button type="button" class="joy-srv-chip active" data-srv="1">1</button>
+            <button type="button" class="joy-srv-chip" data-srv="1.5">1.5</button>
+          </div>
+          <div class="joy-srv-input-wrap">
+            <input type="number" id="joy-servings-input" class="joy-srv-input" step="0.1" min="0.1" max="10" value="1" inputmode="decimal" aria-label="何人前か入力">
+            <span>人前</span>
+          </div>
+        </div>
+
         <div class="joy-filter-row">
           <select id="joy-category-select" class="joy-category-select" aria-label="カテゴリで絞り込み"></select>
         </div>
 
         <div class="joy-search-wrap">
-          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名で検索（例：鮭・唐揚げ・ハンバーグ）" autocomplete="off">
+          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名で検索（例：ちゃんぽん・さけ・からあ）" autocomplete="off">
           <button type="button" id="joy-search-clear" class="joy-search-clear" hidden aria-label="検索をクリア">✕</button>
         </div>
         <div id="joy-result-count" class="joy-result-count"></div>
@@ -463,6 +486,7 @@
 
   <script src="data.js"></script>
   <script src="joyfull-data.js"></script>
+  <script src="ringerhut-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@ Google Pixel 9a（CSS幅 `412×924px` / 20:9）での片手操作・タップし
 - `styles.css` : モバイル最適化CSS（Pixel 9aの412px幅向けチューニング含む）
 - `data.js` : 初期4パターン・活動レベル係数・定数定義（初期献立を変える場合はここを編集）
 - `joyfull-data.js` : ジョイフル公式栄養成分メニュー一覧（2026年12月版）
+- `ringerhut-data.js` : リンガーハット公式栄養成分メニュー一覧（2026年12月3日版）
 - `app.js` : 状態管理・BMR/TDEE計算・SVG推移グラフ・`localStorage` 保存ロジック
 - `manifest.json` / `sw.js` / `icon-192.png` / `icon-512.png` : Android Chrome ホーム画面追加（PWA・オフライン動作）対応
 - `vercel.json` : Vercel 公開時のキャッシュ・MIMEヘッダー設定
