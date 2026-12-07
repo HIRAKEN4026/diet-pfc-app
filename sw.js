@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meal-tracker-cache-v9';
+const CACHE_NAME = 'meal-tracker-cache-v11';
 const ASSETS = [
   './',
   './styles.css',

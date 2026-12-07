@@ -1046,7 +1046,7 @@
 
     if (tokens.length > 0) {
       filtered = filtered.filter(it => {
-        const hay = buildSearchHaystack(it.name);
+        const hay = buildSearchHaystack((it.shopName ? `${it.shopName} ` : '') + it.name);
         return tokens.every(tk => hay.includes(tk));
       });
     }
@@ -1060,7 +1060,7 @@
 
     if (visibleItems.length === 0) {
       if (shop.id === 'custom' && shop.items.length === 0) {
-        listEl.innerHTML = '<div class="empty-state">まだマイ外食メニューが登録されていません。<br>上の「資さんうどん / ガスト (Kalori)」で栄養成分を確認し、「＋ 調べたメニューを登録する」から追加してください。</div>';
+        listEl.innerHTML = '<div class="empty-state">まだマイ外食メニューが登録されていません。<br>上の「Kalori（カロリ）で全店舗・メニューを検索」で調べたメニューを「＋ 調べたメニューを登録する」から保存すると、ここに全店舗分が一覧表示されます。</div>';
       } else {
         listEl.innerHTML = `<div class="empty-state">該当する${escapeHtml(shop.label)}のメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>`;
       }
@@ -1164,7 +1164,16 @@
     document.getElementById('custom-food-modal-title').textContent = existing
       ? '⭐ マイ外食メニューを編集'
       : '⭐ マイ外食メニューを登録';
-    document.getElementById('cf-shop').value = existing ? (existing.shopName || '') : '資さんうどん';
+
+    const savedShops = (state.customFoods || [])
+      .map(f => f.shopName)
+      .filter(Boolean);
+    const presetNames = Array.from(new Set([...savedShops, '資さんうどん', 'ガスト', 'すき家', 'サイゼリヤ', 'マイ外食'])).slice(0, 8);
+    document.getElementById('cf-shop-presets').innerHTML = presetNames
+      .map(name => `<button type="button" class="quick-memo-chip" data-shop-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`)
+      .join('');
+
+    document.getElementById('cf-shop').value = existing ? (existing.shopName || '') : (savedShops[0] || '');
     document.getElementById('cf-name').value = existing ? existing.name : '';
     document.getElementById('cf-kcal').value = existing ? existing.kcal : '';
     document.getElementById('cf-p').value = existing ? existing.p : '';
@@ -1348,10 +1357,10 @@
 
       const polylinePoints = measured.map(m => `${xPos(m.idx).toFixed(1)},${yPos(m.directWeight).toFixed(1)}`).join(' ');
       const areaPath = measured.length >= 2
-        ? `<polygon points="${xPos(measured[0].idx).toFixed(1)},${padT + plotH} ${polylinePoints} ${xPos(measured[measured.length - 1].idx).toFixed(1)},${padT + plotH}" fill="rgba(15, 118, 110, 0.12)" />`
+        ? `<polygon points="${xPos(measured[0].idx).toFixed(1)},${padT + plotH} ${polylinePoints} ${xPos(measured[measured.length - 1].idx).toFixed(1)},${padT + plotH}" fill="rgba(0, 127, 196, 0.12)" />`
         : '';
       const lineSvg = measured.length >= 2
-        ? `<polyline points="${polylinePoints}" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`
+        ? `<polyline points="${polylinePoints}" fill="none" stroke="#007FC4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`
         : '';
 
       const dotsSvg = measured
@@ -1361,11 +1370,11 @@
           const isSelected = m.ymd === reviewDate;
           const showLabel = reviewRange === 7 || mi === 0 || mi === measured.length - 1 || isSelected;
           const labelSvg = showLabel
-            ? `<text x="${cx}" y="${Math.max(10, Number(cy) - 7)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#115e59">${formatNum(m.directWeight)}</text>`
+            ? `<text x="${cx}" y="${Math.max(10, Number(cy) - 7)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#006399">${formatNum(m.directWeight)}</text>`
             : '';
           return `
             <g data-chart-date="${m.ymd}" style="cursor:pointer">
-              <circle cx="${cx}" cy="${cy}" r="${isSelected ? 5 : 3.5}" fill="${isSelected ? '#d97706' : '#0f766e'}" stroke="#ffffff" stroke-width="1.5" />
+              <circle cx="${cx}" cy="${cy}" r="${isSelected ? 5 : 3.5}" fill="${isSelected ? '#d97706' : '#007FC4'}" stroke="#ffffff" stroke-width="1.5" />
               ${labelSvg}
             </g>
           `;
@@ -1436,9 +1445,9 @@
         const overTdee = pt.tdee && pt.consumedKcal > pt.tdee;
         const fill = pt.consumedKcal === 0
           ? '#e5e7eb'
-          : overTdee ? '#d97706' : '#0f766e';
+          : overTdee ? '#d97706' : '#007FC4';
         const selBg = isSelected
-          ? `<rect x="${(padL + idx * barSlot).toFixed(1)}" y="${padT}" width="${barSlot.toFixed(1)}" height="${plotH}" fill="rgba(15, 118, 110, 0.08)" rx="2" />`
+          ? `<rect x="${(padL + idx * barSlot).toFixed(1)}" y="${padT}" width="${barSlot.toFixed(1)}" height="${plotH}" fill="rgba(0, 127, 196, 0.08)" rx="2" />`
           : '';
         const valLabel = reviewRange === 7 && pt.consumedKcal > 0
           ? `<text x="${(bx + barW / 2).toFixed(1)}" y="${Math.max(10, by - 4).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#374151">${pt.consumedKcal}</text>`
@@ -1458,7 +1467,7 @@
       const tdeePoints = series
         .map((pt, idx) => `${(padL + idx * barSlot + barSlot / 2).toFixed(1)},${yKcal(pt.tdee).toFixed(1)}`)
         .join(' ');
-      tdeeLineSvg = `<polyline points="${tdeePoints}" fill="none" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4 3" />`;
+      tdeeLineSvg = `<polyline points="${tdeePoints}" fill="none" stroke="#4f46e5" stroke-width="1.8" stroke-dasharray="4 3" />`;
     }
 
     const kcalChartContent = `
@@ -1469,8 +1478,8 @@
         ${tdeeLineSvg}
       </svg>
       <div class="chart-legend">
-        <span><i class="legend-dot" style="background:#0f766e"></i>摂取kcal (目安内)</span>
-        ${profile.isConfigured ? '<span><i class="legend-dot" style="background:#0284c7"></i>消費目安 (TDEE)</span>' : ''}
+        <span><i class="legend-dot" style="background:#007FC4"></i>摂取kcal (目安内)</span>
+        ${profile.isConfigured ? '<span><i class="legend-dot" style="background:#4f46e5"></i>消費目安 (TDEE)</span>' : ''}
         <span><i class="legend-dot" style="background:#d97706"></i>消費目安超過 / 選択日</span>
       </div>
     `;

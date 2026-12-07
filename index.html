@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#007FC4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>食事パターン＆振り返りメモ</title>
+  <meta name="apple-mobile-web-app-title" content="Perori">
+  <title>Perori｜食事パターン＆振り返りメモ</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
@@ -436,8 +437,7 @@
 
         <div id="custom-shop-toolbar" class="custom-shop-toolbar" hidden>
           <div class="kalori-links-row">
-            <a href="https://kalori.jp/ja/shops/sukesan-udon/products/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔗 資さんうどん (Kalori)</a>
-            <a href="https://kalori.jp/ja/shops/gusto/products/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔗 ガスト (Kalori)</a>
+            <a href="https://kalori.jp/ja/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔍 Kalori（カロリ）で全店舗・メニューを検索</a>
           </div>
           <button type="button" id="btn-add-custom-food" class="primary-btn compact-btn full-btn">＋ 調べたメニューを登録する</button>
         </div>
@@ -467,7 +467,7 @@
         </div>
 
         <div class="joy-search-wrap">
-          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名で検索（例：ちゃんぽん・さけ・からあ）" autocomplete="off">
+          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名・店名で検索（例：ちゃんぽん・さけ・資さん）" autocomplete="off">
           <button type="button" id="joy-search-clear" class="joy-search-clear" hidden aria-label="検索をクリア">✕</button>
         </div>
         <div id="joy-result-count" class="joy-result-count"></div>
@@ -487,7 +487,7 @@
       <div class="sheet-handle"></div>
       <div class="sheet-header">
         <div>
-          <span class="sheet-kicker">資さんうどん・ガスト・その他を保存</span>
+          <span class="sheet-kicker">全店舗対応・1回登録すればいつでも追加可能</span>
           <h2 id="custom-food-modal-title" class="sheet-title">⭐ マイ外食メニューを登録</h2>
         </div>
         <button type="button" id="custom-food-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
@@ -495,12 +495,8 @@
       <div class="sheet-body">
         <div class="field-group">
           <label for="cf-shop" class="field-label">お店の名前</label>
-          <div class="quick-memo-chips" id="cf-shop-presets">
-            <button type="button" class="quick-memo-chip" data-shop-name="資さんうどん">資さんうどん</button>
-            <button type="button" class="quick-memo-chip" data-shop-name="ガスト">ガスト</button>
-            <button type="button" class="quick-memo-chip" data-shop-name="マイ外食">その他</button>
-          </div>
-          <input type="text" id="cf-shop" class="text-input" placeholder="例：資さんうどん / ガスト">
+          <div class="quick-memo-chips" id="cf-shop-presets"></div>
+          <input type="text" id="cf-shop" class="text-input" placeholder="例：資さんうどん / ガスト / すき家 / コンビニ">
         </div>
         <div class="field-group">
           <label for="cf-name" class="field-label">メニュー名（1人前）</label>

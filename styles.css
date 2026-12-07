@@ -8,9 +8,9 @@
   --border: #e5e7eb;
   --border-strong: #d1d5db;
 
-  --primary: #0f766e;
-  --primary-dark: #115e59;
-  --primary-soft: #e6f7f5;
+  --primary: #007FC4;
+  --primary-dark: #006399;
+  --primary-soft: #e6f4fc;
 
   --done-text: #166534;
   --done-bg: #f0fdf4;
@@ -1135,7 +1135,7 @@ button {
 }
 
 .nav-btn:active {
-  background: rgba(15, 118, 110, 0.06);
+  background: rgba(0, 127, 196, 0.08);
 }
 
 /* ボトムシート・モーダル */
@@ -1367,7 +1367,7 @@ button {
   border-radius: var(--radius-md);
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
-  border: 1px solid #99f6e4;
+  border: 1px solid #bae6fd;
 }
 
 .editor-slots {
@@ -1475,7 +1475,7 @@ button {
   border: 1.5px dashed var(--primary);
   border-radius: var(--radius-sm);
   color: var(--primary-dark);
-  background: rgba(15, 118, 110, 0.04);
+  background: rgba(0, 127, 196, 0.05);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1817,7 +1817,7 @@ button {
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--primary-soft);
-  border: 1px solid #99f6e4;
+  border: 1px solid #bae6fd;
   font-size: 13px;
   color: var(--primary-dark);
   font-variant-numeric: tabular-nums;
@@ -2245,25 +2245,25 @@ button {
   flex-direction: column;
   gap: 8px;
   padding: 8px 10px;
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
   border-radius: var(--radius-md);
 }
 
 .kalori-links-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 6px;
 }
 
 .kalori-link-btn {
-  min-height: 40px;
-  padding: 6px 8px;
+  min-height: 42px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   color: var(--primary-dark);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-decoration: none;
   display: inline-flex;
