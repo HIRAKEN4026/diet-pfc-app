@@ -94,7 +94,7 @@
         <button type="button" id="btn-open-joyfull" class="joyfull-launch-btn">
           <span class="joyfull-launch-left">
             <span class="joyfull-badge-pill">外食</span>
-            <span>ジョイフル・リンガーハットから追加</span>
+            <span>ジョイフル・リンガー・マイ外食</span>
           </span>
           <span class="joyfull-launch-arrow">＋ 選ぶ</span>
         </button>
@@ -430,7 +430,16 @@
       <div class="joy-controls">
         <div class="shop-switch-tabs" id="shop-select-tabs" role="tablist" aria-label="お店を選択">
           <button type="button" class="shop-tab-btn active" data-shop="joyfull">🟡 ジョイフル</button>
-          <button type="button" class="shop-tab-btn" data-shop="ringerhut">🔴 リンガーハット</button>
+          <button type="button" class="shop-tab-btn" data-shop="ringerhut">🔴 リンガー</button>
+          <button type="button" class="shop-tab-btn" data-shop="custom">⭐ マイ外食</button>
+        </div>
+
+        <div id="custom-shop-toolbar" class="custom-shop-toolbar" hidden>
+          <div class="kalori-links-row">
+            <a href="https://kalori.jp/ja/shops/sukesan-udon/products/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔗 資さんうどん (Kalori)</a>
+            <a href="https://kalori.jp/ja/shops/gusto/products/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔗 ガスト (Kalori)</a>
+          </div>
+          <button type="button" id="btn-add-custom-food" class="primary-btn compact-btn full-btn">＋ 調べたメニューを登録する</button>
         </div>
 
         <div class="joy-slot-tabs" id="joy-slot-tabs" role="radiogroup" aria-label="追加先の時間帯">
@@ -468,6 +477,63 @@
 
       <div class="sheet-footer">
         <button type="button" id="joyfull-modal-done" class="primary-btn full-btn">完了（記録画面へ戻る）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムシート: マイ外食メニュー登録・編集 -->
+  <div id="custom-food-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="custom-food-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <span class="sheet-kicker">資さんうどん・ガスト・その他を保存</span>
+          <h2 id="custom-food-modal-title" class="sheet-title">⭐ マイ外食メニューを登録</h2>
+        </div>
+        <button type="button" id="custom-food-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-group">
+          <label for="cf-shop" class="field-label">お店の名前</label>
+          <div class="quick-memo-chips" id="cf-shop-presets">
+            <button type="button" class="quick-memo-chip" data-shop-name="資さんうどん">資さんうどん</button>
+            <button type="button" class="quick-memo-chip" data-shop-name="ガスト">ガスト</button>
+            <button type="button" class="quick-memo-chip" data-shop-name="マイ外食">その他</button>
+          </div>
+          <input type="text" id="cf-shop" class="text-input" placeholder="例：資さんうどん / ガスト">
+        </div>
+        <div class="field-group">
+          <label for="cf-name" class="field-label">メニュー名（1人前）</label>
+          <input type="text" id="cf-name" class="text-input" placeholder="例：肉ごぼ天うどん（5本）">
+        </div>
+        <div class="field-group">
+          <span class="field-label">1人前あたりの栄養成分</span>
+          <div class="editor-macros-row">
+            <div class="macro-input-wrap">
+              <label for="cf-kcal">kcal</label>
+              <input type="number" id="cf-kcal" step="1" min="0" inputmode="decimal" placeholder="0">
+            </div>
+            <div class="macro-input-wrap">
+              <label for="cf-p">P (g)</label>
+              <input type="number" id="cf-p" step="0.1" min="0" inputmode="decimal" placeholder="0">
+            </div>
+            <div class="macro-input-wrap">
+              <label for="cf-f">F (g)</label>
+              <input type="number" id="cf-f" step="0.1" min="0" inputmode="decimal" placeholder="0">
+            </div>
+            <div class="macro-input-wrap">
+              <label for="cf-c">C (g)</label>
+              <input type="number" id="cf-c" step="0.1" min="0" inputmode="decimal" placeholder="0">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer" id="cf-sheet-footer">
+        <button type="button" id="cf-delete-btn" class="danger-outline-btn full-btn" hidden>このメニューを削除</button>
+        <div class="dual-footer">
+          <button type="button" id="cf-cancel-btn" class="secondary-btn">キャンセル</button>
+          <button type="button" id="cf-save-btn" class="primary-btn">保存する</button>
+        </div>
       </div>
     </div>
   </div>

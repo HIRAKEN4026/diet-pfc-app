@@ -92,6 +92,7 @@
   let joyfullCategory = 'all';
   let joyfullSearchQuery = '';
   let joyfullServings = 1;
+  let editingCustomFoodId = null;
   let confirmResolver = null;
   let toastTimer = null;
   let noteSaveTimer = null;
@@ -103,6 +104,7 @@
       lastUsedPatternId: window.DEFAULT_PATTERNS[0].id,
       profile: cloneDeep(DEFAULT_PROFILE),
       joyfullRecentIds: [],
+      customFoods: [],
       logs: {}
     };
   }
@@ -127,6 +129,7 @@
       }
       parsed.profile = { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) };
       parsed.joyfullRecentIds = Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [];
+      parsed.customFoods = Array.isArray(parsed.customFoods) ? parsed.customFoods : [];
       return parsed;
     } catch (e) {
       const init = createInitialState();
@@ -570,6 +573,8 @@
             sourceTag = `<span class="item-source-tag">Joyfull</span>`;
           } else if (item.source === 'ringerhut') {
             sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span>`;
+          } else if (item.source === 'custom') {
+            sourceTag = `<span class="item-source-tag tag-custom">${escapeHtml(item.shopLabel || 'マイ外食')}</span>`;
           }
 
           const activeFactor = entry.status === 'done'
@@ -894,6 +899,23 @@
   ];
 
   function getRestaurantConfig(shopId = activeShopId) {
+    if (shopId === 'custom') {
+      const customItems = (state.customFoods || []).map(cf => ({
+        ...cf,
+        category: cf.shopName || 'マイ外食'
+      }));
+      const uniqueShops = Array.from(new Set(customItems.map(i => i.category)));
+      return {
+        id: 'custom',
+        label: 'マイ外食',
+        kicker: '自分で登録したお店（Kalori等から保存）',
+        categories: [
+          { id: 'all', label: 'すべて' },
+          ...uniqueShops.map(name => ({ id: name, label: name }))
+        ],
+        items: customItems
+      };
+    }
     if (shopId === 'ringerhut') {
       return {
         id: 'ringerhut',
@@ -977,6 +999,7 @@
       btn.classList.toggle('active', btn.dataset.shop === activeShopId);
     });
     document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
+    document.getElementById('custom-shop-toolbar').hidden = activeShopId !== 'custom';
 
     renderRestaurantCategoryOptions();
     updateRestaurantServingsUI();
@@ -1036,7 +1059,11 @@
       : `${totalHits}件ヒット`;
 
     if (visibleItems.length === 0) {
-      listEl.innerHTML = `<div class="empty-state">該当する${escapeHtml(shop.label)}のメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>`;
+      if (shop.id === 'custom' && shop.items.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">まだマイ外食メニューが登録されていません。<br>上の「資さんうどん / ガスト (Kalori)」で栄養成分を確認し、「＋ 調べたメニューを登録する」から追加してください。</div>';
+      } else {
+        listEl.innerHTML = `<div class="empty-state">該当する${escapeHtml(shop.label)}のメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>`;
+      }
       return;
     }
 
@@ -1062,15 +1089,24 @@
         const dispC = formatNum(item.c * srv);
         const prefix = isScaled ? `${formatNum(srv)}人前: ` : '';
         const baseNote = isScaled ? ` (1人前 ${item.kcal})` : '';
+        const shopTag = shop.id === 'custom'
+          ? `<span class="item-source-tag tag-custom">${escapeHtml(item.shopName || 'マイ外食')}</span> `
+          : '';
+        const editBtn = shop.id === 'custom'
+          ? `<button type="button" class="custom-edit-mini" data-edit-custom-id="${escapeHtml(item.id)}">編集</button>`
+          : '';
         return `
           <div class="joy-menu-card">
             <div class="joy-menu-info">
-              <div class="joy-menu-name">${escapeHtml(item.name)}</div>
+              <div class="joy-menu-name">${shopTag}${escapeHtml(item.name)}</div>
               <div class="joy-menu-meta">
                 ${prefix}<strong>${dispKcal}kcal</strong> ・ P${dispP} / F${dispF} / C${dispC}${baseNote}
               </div>
             </div>
-            <button type="button" class="${btnClass}" data-joy-id="${escapeHtml(item.id)}">${btnLabel}</button>
+            <div class="custom-item-actions">
+              ${editBtn}
+              <button type="button" class="${btnClass}" data-joy-id="${escapeHtml(item.id)}">${btnLabel}</button>
+            </div>
           </div>
         `;
       })
@@ -1088,10 +1124,12 @@
       log.extraItems = [];
     }
     const newId = uid('ext');
+    const shopLabel = shop.id === 'custom' ? (item.shopName || 'マイ外食') : shop.label;
     log.extraItems.push({
       id: newId,
       joyfullId: item.id,
       source: shop.id,
+      shopLabel,
       slot: joyfullTargetSlot,
       name: item.name,
       kcal: item.kcal,
@@ -1102,7 +1140,7 @@
     log.entries[newId] = {
       status: srv === 1 ? 'done' : 'partial',
       ratio: srv,
-      memo: `${shop.label}メニュー`
+      memo: `${shopLabel}メニュー`
     };
     log.updatedAt = new Date().toISOString();
 
@@ -1117,6 +1155,91 @@
     const slotLabel = MEAL_SLOTS.find(s => s.id === joyfullTargetSlot)?.label || '';
     const srvText = srv === 1 ? '' : `（${formatNum(srv)}人前）`;
     showToast(`「${item.name}」${srvText}を${slotLabel}に追加しました`);
+  }
+
+  // --- マイ外食登録・編集モーダル ---
+  function openCustomFoodModal(editId = null) {
+    editingCustomFoodId = editId;
+    const existing = editId ? (state.customFoods || []).find(f => f.id === editId) : null;
+    document.getElementById('custom-food-modal-title').textContent = existing
+      ? '⭐ マイ外食メニューを編集'
+      : '⭐ マイ外食メニューを登録';
+    document.getElementById('cf-shop').value = existing ? (existing.shopName || '') : '資さんうどん';
+    document.getElementById('cf-name').value = existing ? existing.name : '';
+    document.getElementById('cf-kcal').value = existing ? existing.kcal : '';
+    document.getElementById('cf-p').value = existing ? existing.p : '';
+    document.getElementById('cf-f').value = existing ? existing.f : '';
+    document.getElementById('cf-c').value = existing ? existing.c : '';
+    document.getElementById('cf-delete-btn').hidden = !existing;
+    document.getElementById('custom-food-modal-backdrop').hidden = false;
+  }
+
+  function closeCustomFoodModal() {
+    editingCustomFoodId = null;
+    document.getElementById('custom-food-modal-backdrop').hidden = true;
+  }
+
+  function saveCustomFoodModal() {
+    const shopName = document.getElementById('cf-shop').value.trim() || 'マイ外食';
+    const name = document.getElementById('cf-name').value.trim();
+    if (!name) {
+      showToast('メニュー名を入力してください');
+      document.getElementById('cf-name').focus();
+      return;
+    }
+    const kcal = Math.max(0, Math.round(Number(document.getElementById('cf-kcal').value) || 0));
+    const p = Math.max(0, round1(Number(document.getElementById('cf-p').value) || 0));
+    const f = Math.max(0, round1(Number(document.getElementById('cf-f').value) || 0));
+    const c = Math.max(0, round1(Number(document.getElementById('cf-c').value) || 0));
+
+    if (!Array.isArray(state.customFoods)) {
+      state.customFoods = [];
+    }
+
+    if (editingCustomFoodId) {
+      const idx = state.customFoods.findIndex(item => item.id === editingCustomFoodId);
+      if (idx >= 0) {
+        state.customFoods[idx] = { ...state.customFoods[idx], shopName, name, kcal, p, f, c };
+      }
+      showToast(`「${name}」を更新しました`);
+    } else {
+      state.customFoods.unshift({
+        id: uid('cf'),
+        shopName,
+        name,
+        kcal,
+        p,
+        f,
+        c
+      });
+      showToast(`「${name}」をマイ外食に登録しました`);
+    }
+
+    saveState();
+    closeCustomFoodModal();
+    renderRestaurantCategoryOptions();
+    renderJoyfullMenuList();
+  }
+
+  async function deleteCustomFoodModal() {
+    if (!editingCustomFoodId) return;
+    const target = (state.customFoods || []).find(item => item.id === editingCustomFoodId);
+    if (!target) return;
+    const ok = await askConfirm(
+      'マイ外食メニューを削除しますか？',
+      `「${target.name}」をリストから削除します（過去に入力済みの記録は残ります）。`,
+      '削除する',
+      true
+    );
+    if (!ok) return;
+
+    state.customFoods = (state.customFoods || []).filter(item => item.id !== editingCustomFoodId);
+    state.joyfullRecentIds = (state.joyfullRecentIds || []).filter(id => id !== editingCustomFoodId);
+    saveState();
+    closeCustomFoodModal();
+    renderRestaurantCategoryOptions();
+    renderJoyfullMenuList();
+    showToast(`「${target.name}」を削除しました`);
   }
 
   // --- タブ2: 振り返り レンダリング ---
@@ -1560,6 +1683,8 @@
             sourceTag = `<span class="item-source-tag">Joyfull</span> `;
           } else if (item.source === 'ringerhut') {
             sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span> `;
+          } else if (item.source === 'custom') {
+            sourceTag = `<span class="item-source-tag tag-custom">${escapeHtml(item.shopLabel || 'マイ外食')}</span> `;
           }
 
           return `
@@ -1932,6 +2057,7 @@
         lastUsedPatternId: parsed.lastUsedPatternId || parsed.patterns[0].id,
         profile: { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) },
         joyfullRecentIds: Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [],
+        customFoods: Array.isArray(parsed.customFoods) ? parsed.customFoods : [],
         logs: parsed.logs
       };
       saveState();
@@ -2117,6 +2243,7 @@
         b.classList.toggle('active', b.dataset.shop === activeShopId);
       });
       document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
+      document.getElementById('custom-shop-toolbar').hidden = activeShopId !== 'custom';
       renderRestaurantCategoryOptions();
       renderJoyfullMenuList();
     });
@@ -2163,11 +2290,32 @@
       joySearchInput.focus();
     });
     document.getElementById('joy-menu-list').addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-custom-id]');
+      if (editBtn) {
+        openCustomFoodModal(editBtn.dataset.editCustomId);
+        return;
+      }
       const addBtn = e.target.closest('.joy-add-btn');
       if (addBtn) {
         addJoyfullMenuItem(addBtn.dataset.joyId);
       }
     });
+
+    // マイ外食登録モーダル
+    document.getElementById('btn-add-custom-food').addEventListener('click', () => openCustomFoodModal());
+    document.getElementById('custom-food-modal-close').addEventListener('click', closeCustomFoodModal);
+    document.getElementById('cf-cancel-btn').addEventListener('click', closeCustomFoodModal);
+    document.getElementById('custom-food-modal-backdrop').addEventListener('click', e => {
+      if (e.target.id === 'custom-food-modal-backdrop') closeCustomFoodModal();
+    });
+    document.getElementById('cf-shop-presets').addEventListener('click', e => {
+      const chip = e.target.closest('[data-shop-name]');
+      if (chip) {
+        document.getElementById('cf-shop').value = chip.dataset.shopName;
+      }
+    });
+    document.getElementById('cf-save-btn').addEventListener('click', saveCustomFoodModal);
+    document.getElementById('cf-delete-btn').addEventListener('click', deleteCustomFoodModal);
 
     // 振り返りタブ
     document.getElementById('review-date-input').addEventListener('change', e => {
