@@ -87,6 +87,9 @@
   let editingItemContext = null; // { date, itemId }
   let editingPatternDraft = null; // { mode: 'create' | 'edit', pattern }
   let profileDraftSex = 'male';
+  let joyfullTargetSlot = 'lunch';
+  let joyfullCategory = 'all';
+  let joyfullSearchQuery = '';
   let confirmResolver = null;
   let toastTimer = null;
   let noteSaveTimer = null;
@@ -97,6 +100,7 @@
       patterns: cloneDeep(window.DEFAULT_PATTERNS),
       lastUsedPatternId: window.DEFAULT_PATTERNS[0].id,
       profile: cloneDeep(DEFAULT_PROFILE),
+      joyfullRecentIds: [],
       logs: {}
     };
   }
@@ -120,6 +124,7 @@
         parsed.lastUsedPatternId = parsed.patterns[0].id;
       }
       parsed.profile = { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) };
+      parsed.joyfullRecentIds = Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [];
       return parsed;
     } catch (e) {
       const init = createInitialState();
@@ -230,10 +235,19 @@
     };
   }
 
+  function getCombinedItemsForLog(log) {
+    const pattern = resolvePatternForLog(log);
+    const baseItems = (pattern.items || []).map(it => ({ ...it, isExtra: false }));
+    const extraItems = Array.isArray(log?.extraItems)
+      ? log.extraItems.map(it => ({ ...it, isExtra: true }))
+      : [];
+    return [...baseItems, ...extraItems];
+  }
+
   function computeDayStats(log) {
     const pattern = resolvePatternForLog(log);
     const target = getPatternTotals(pattern);
-    const items = pattern.items || [];
+    const items = getCombinedItemsForLog(log);
 
     let kcal = 0;
     let p = 0;
@@ -532,8 +546,9 @@
 
     // 時間帯セクション
     const container = document.getElementById('meal-sections-container');
+    const combinedItems = getCombinedItemsForLog(log);
     const sectionsHtml = MEAL_SLOTS.map(slot => {
-      const slotItems = (stats.pattern.items || []).filter(item => item.slot === slot.id);
+      const slotItems = combinedItems.filter(item => item.slot === slot.id);
       if (slotItems.length === 0) return '';
 
       const slotDoneCount = slotItems.filter(it => getEntry(log, it.id).status === 'done').length;
@@ -547,6 +562,10 @@
           if (entry.status === 'done') checkGlyph = '✓';
           else if (entry.status === 'partial') checkGlyph = '△';
           else if (entry.status === 'missed') checkGlyph = '✕';
+
+          const sourceTag = item.source === 'joyfull'
+            ? `<span class="item-source-tag">Joyfull</span>`
+            : '';
 
           let statusTag = '';
           if (entry.status === 'partial') {
@@ -567,6 +586,7 @@
                 <div class="item-content">
                   <div class="item-name">${escapeHtml(item.name)}</div>
                   <div class="item-meta">
+                    ${sourceTag}
                     ${statusTag}
                     <span>${Math.round(item.kcal)}kcal</span>
                     <span>P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)}</span>
@@ -591,9 +611,12 @@
               <h2 class="meal-title">${escapeHtml(slot.label)}</h2>
               <span class="meal-count-pill ${allSlotDone ? 'done' : ''}">${slotDoneCount}/${slotItems.length}</span>
             </div>
-            <button type="button" class="slot-batch-btn" data-action="toggle-slot" data-slot="${slot.id}">
-              ${allSlotDone ? 'まとめて解除' : 'まとめて完了'}
-            </button>
+            <div class="slot-header-actions">
+              <button type="button" class="slot-joy-btn" data-action="open-joyfull-slot" data-slot="${slot.id}">＋Joyfull</button>
+              <button type="button" class="slot-batch-btn" data-action="toggle-slot" data-slot="${slot.id}">
+                ${allSlotDone ? 'まとめて解除' : 'まとめて完了'}
+              </button>
+            </div>
           </div>
           <div class="meal-items-list">${itemsHtml}</div>
         </section>
@@ -658,8 +681,7 @@
 
   function toggleSlotBatch(slotId) {
     const log = getOrCreateDayLog(selectedDate);
-    const pattern = resolvePatternForLog(log);
-    const slotItems = (pattern.items || []).filter(it => it.slot === slotId);
+    const slotItems = getCombinedItemsForLog(log).filter(it => it.slot === slotId);
     if (slotItems.length === 0) return;
 
     const allDone = slotItems.every(it => getEntry(log, it.id).status === 'done');
@@ -680,8 +702,7 @@
   // --- ボトムシート: 品目メモ・詳細 ---
   function openItemSheet(itemId) {
     const log = getOrCreateDayLog(selectedDate);
-    const pattern = resolvePatternForLog(log);
-    const item = (pattern.items || []).find(it => it.id === itemId);
+    const item = getCombinedItemsForLog(log).find(it => it.id === itemId);
     if (!item) return;
 
     const entry = getEntry(log, itemId);
@@ -696,6 +717,7 @@
     document.getElementById('item-sheet-slot').textContent = slotInfo ? `${slotInfo.icon} ${slotInfo.label}` : '';
     document.getElementById('item-sheet-title').textContent = item.name;
     document.getElementById('item-memo-input').value = entry.memo || '';
+    document.getElementById('item-sheet-delete').hidden = !item.isExtra;
 
     const quickContainer = document.getElementById('quick-memo-chips');
     quickContainer.innerHTML = QUICK_MEMOS.map(
@@ -752,6 +774,244 @@
   function closeItemSheet() {
     editingItemContext = null;
     document.getElementById('item-sheet-backdrop').hidden = true;
+  }
+
+  function deleteEditingExtraItem() {
+    if (!editingItemContext || !editingItemContext.item?.isExtra) return;
+    const { date, item } = editingItemContext;
+    const log = getOrCreateDayLog(date);
+    log.extraItems = (log.extraItems || []).filter(ex => ex.id !== item.id);
+    if (log.entries && log.entries[item.id]) {
+      delete log.entries[item.id];
+    }
+    log.updatedAt = new Date().toISOString();
+    saveState();
+    closeItemSheet();
+    renderRecordView();
+    showToast(`「${item.name}」を削除しました`);
+  }
+
+  // --- ボトムシート: ジョイフルメニュー選択 ---
+  const SEARCH_READING_MAP = [
+    ['唐揚げ', 'からあげ'],
+    ['唐揚', 'からあげ'],
+    ['竜田揚げ', 'たつたあげ'],
+    ['焼き鮭', 'やきさけ やきしゃけ'],
+    ['鮭', 'さけ しゃけ'],
+    ['明太子', 'めんたいこ'],
+    ['納豆', 'なっとう'],
+    ['雑炊', 'ぞうすい'],
+    ['目玉焼き', 'めだまやき'],
+    ['生たまご', 'なまたまご'],
+    ['玉子', 'たまご'],
+    ['豚肉', 'ぶたにく'],
+    ['豚汁', 'とんじる ぶたじる'],
+    ['豚', 'ぶた とん'],
+    ['牛肉', 'ぎゅうにく'],
+    ['牛焼肉', 'ぎゅうやきにく'],
+    ['牛', 'ぎゅう うし'],
+    ['鶏肉', 'とりにく'],
+    ['若鶏', 'わかどり'],
+    ['蒸し鶏', 'むしどり'],
+    ['鶏', 'とり どり'],
+    ['白身魚', 'しろみざかな'],
+    ['野菜', 'やさい'],
+    ['南蛮', 'なんばん'],
+    ['餃子', 'ぎょうざ'],
+    ['和風', 'わふう'],
+    ['和膳', 'わぜん'],
+    ['定食', 'ていしょく'],
+    ['朝食', 'ちょうしょく'],
+    ['醤油', 'しょうゆ'],
+    ['塩', 'しお'],
+    ['黒酢', 'くろず'],
+    ['おろし', 'おろし'],
+    ['にんにく', 'にんにく'],
+    ['鍋', 'なべ'],
+    ['小鉢', 'こばち'],
+    ['味噌汁', 'みそしる'],
+    ['海老', 'えび'],
+    ['釜揚げ', 'かまあげ'],
+    ['幕の内', 'まくのうち'],
+    ['倍盛り', 'ばいもり'],
+    ['大盛り', 'おおもり'],
+    ['肉増し', 'にくまし'],
+    ['厚切り', 'あつぎり'],
+    ['うなぎ', 'うなぎ'],
+    ['うな丼', 'うなどん'],
+    ['蕎麦', 'そば'],
+    ['そば', 'そば'],
+    ['うどん', 'うどん'],
+    ['珈琲', 'こーひー']
+  ];
+
+  function normalizeSearchText(str) {
+    return String(str || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+      .replace(/\s+/g, '');
+  }
+
+  function buildSearchHaystack(name) {
+    let extra = '';
+    for (const [kanji, reading] of SEARCH_READING_MAP) {
+      if (name.includes(kanji)) {
+        extra += reading;
+      }
+    }
+    return normalizeSearchText(name + extra);
+  }
+
+  function detectDefaultSlotByHour() {
+    const h = new Date().getHours();
+    if (h < 10) return 'morning';
+    if (h < 15) return 'lunch';
+    if (h < 18) return 'snack';
+    return 'dinner';
+  }
+
+  function openJoyfullModal(slotId = null) {
+    joyfullTargetSlot = slotId || detectDefaultSlotByHour();
+    joyfullSearchQuery = '';
+    const hasRecent = (state.joyfullRecentIds || []).length > 0;
+    if (!['all', 'recent'].includes(joyfullCategory)) {
+      joyfullCategory = 'all';
+    } else if (hasRecent && joyfullCategory === 'all') {
+      // keep 'all' so user sees full catalog, or recent is easily selectable in dropdown
+    }
+
+    const catSelect = document.getElementById('joy-category-select');
+    const cats = window.JOYFULL_CATEGORIES || [];
+    const options = [];
+    options.push(`<option value="all">すべて (${(window.JOYFULL_MENU_ITEMS || []).length}品)</option>`);
+    if (hasRecent) {
+      options.push(`<option value="recent">★ 最近使ったメニュー (${state.joyfullRecentIds.length}品)</option>`);
+    }
+    cats.filter(c => c.id !== 'all').forEach(c => {
+      options.push(`<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`);
+    });
+    catSelect.innerHTML = options.join('');
+    catSelect.value = joyfullCategory;
+
+    const searchInput = document.getElementById('joy-search-input');
+    searchInput.value = '';
+    document.getElementById('joy-search-clear').hidden = true;
+
+    updateJoyfullSlotTabs();
+    renderJoyfullMenuList();
+    document.getElementById('joyfull-modal-backdrop').hidden = false;
+  }
+
+  function closeJoyfullModal() {
+    document.getElementById('joyfull-modal-backdrop').hidden = true;
+  }
+
+  function updateJoyfullSlotTabs() {
+    document.querySelectorAll('#joy-slot-tabs .joy-slot-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.slot === joyfullTargetSlot);
+    });
+  }
+
+  function renderJoyfullMenuList() {
+    const listEl = document.getElementById('joy-menu-list');
+    const countEl = document.getElementById('joy-result-count');
+    const allItems = window.JOYFULL_MENU_ITEMS || [];
+    const tokens = String(joyfullSearchQuery || '')
+      .trim()
+      .split(/\s+/)
+      .map(normalizeSearchText)
+      .filter(Boolean);
+
+    let filtered = allItems;
+    if (joyfullCategory === 'recent' && tokens.length === 0) {
+      const recentSet = state.joyfullRecentIds || [];
+      filtered = recentSet
+        .map(id => allItems.find(it => it.id === id))
+        .filter(Boolean);
+    } else if (joyfullCategory !== 'all' && joyfullCategory !== 'recent') {
+      filtered = allItems.filter(it => it.category === joyfullCategory);
+    }
+
+    if (tokens.length > 0) {
+      filtered = filtered.filter(it => {
+        const hay = buildSearchHaystack(it.name);
+        return tokens.every(tk => hay.includes(tk));
+      });
+    }
+
+    countEl.textContent = `${filtered.length}件ヒット`;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="empty-state">該当するジョイフルのメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>';
+      return;
+    }
+
+    const log = getOrCreateDayLog(selectedDate);
+    const addedCounts = {};
+    (log.extraItems || []).forEach(ex => {
+      if (ex.slot === joyfullTargetSlot && ex.joyfullId) {
+        addedCounts[ex.joyfullId] = (addedCounts[ex.joyfullId] || 0) + 1;
+      }
+    });
+
+    listEl.innerHTML = filtered
+      .map(item => {
+        const count = addedCounts[item.id] || 0;
+        const btnLabel = count > 0 ? `✓ 追加済み(${count})` : '＋ 追加';
+        const btnClass = count > 0 ? 'joy-add-btn added' : 'joy-add-btn';
+        return `
+          <div class="joy-menu-card">
+            <div class="joy-menu-info">
+              <div class="joy-menu-name">${escapeHtml(item.name)}</div>
+              <div class="joy-menu-meta">
+                <strong>${item.kcal}kcal</strong> ・ P${formatNum(item.p)} / F${formatNum(item.f)} / C${formatNum(item.c)}
+              </div>
+            </div>
+            <button type="button" class="${btnClass}" data-joy-id="${escapeHtml(item.id)}">${btnLabel}</button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function addJoyfullMenuItem(joyId) {
+    const item = (window.JOYFULL_MENU_ITEMS || []).find(it => it.id === joyId);
+    if (!item) return;
+
+    const log = getOrCreateDayLog(selectedDate);
+    if (!Array.isArray(log.extraItems)) {
+      log.extraItems = [];
+    }
+    const newId = uid('joy');
+    log.extraItems.push({
+      id: newId,
+      joyfullId: item.id,
+      source: 'joyfull',
+      slot: joyfullTargetSlot,
+      name: item.name,
+      kcal: item.kcal,
+      p: item.p,
+      f: item.f,
+      c: item.c
+    });
+    log.entries[newId] = {
+      status: 'done',
+      ratio: 1,
+      memo: 'ジョイフルメニュー'
+    };
+    log.updatedAt = new Date().toISOString();
+
+    const recent = (state.joyfullRecentIds || []).filter(id => id !== item.id);
+    recent.unshift(item.id);
+    state.joyfullRecentIds = recent.slice(0, 12);
+
+    saveState();
+    renderRecordView();
+    renderJoyfullMenuList();
+
+    const slotLabel = MEAL_SLOTS.find(s => s.id === joyfullTargetSlot)?.label || '';
+    showToast(`「${item.name}」を${slotLabel}に追加しました`);
   }
 
   // --- タブ2: 振り返り レンダリング ---
@@ -1147,8 +1407,9 @@
 
     // 全項目一覧（時間帯ごと）
     let shownItemCount = 0;
+    const combinedItems = log ? getCombinedItemsForLog(log) : (stats.pattern.items || []);
     const slotsHtml = MEAL_SLOTS.map(slot => {
-      const slotItems = (stats.pattern.items || []).filter(it => it.slot === slot.id);
+      const slotItems = combinedItems.filter(it => it.slot === slot.id);
       if (slotItems.length === 0) return '';
 
       const filtered = slotItems.filter(it => {
@@ -1187,10 +1448,14 @@
             ? `<div class="review-item-memo">💬 ${escapeHtml(entry.memo)}</div>`
             : '';
 
+          const sourceTag = item.source === 'joyfull'
+            ? `<span class="item-source-tag">Joyfull</span> `
+            : '';
+
           return `
             <div class="review-item-row">
               <div class="review-item-top">
-                <div class="review-item-name">${escapeHtml(item.name)}</div>
+                <div class="review-item-name">${sourceTag}${escapeHtml(item.name)}</div>
                 <span class="status-pill ${pillClass}">${pillText}</span>
               </div>
               <div class="review-item-meta">
@@ -1556,6 +1821,7 @@
         patterns: parsed.patterns,
         lastUsedPatternId: parsed.lastUsedPatternId || parsed.patterns[0].id,
         profile: { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) },
+        joyfullRecentIds: Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [],
         logs: parsed.logs
       };
       saveState();
@@ -1639,6 +1905,11 @@
       const slotBtn = e.target.closest('[data-action="toggle-slot"]');
       if (slotBtn) {
         toggleSlotBatch(slotBtn.dataset.slot);
+        return;
+      }
+      const joySlotBtn = e.target.closest('[data-action="open-joyfull-slot"]');
+      if (joySlotBtn) {
+        openJoyfullModal(joySlotBtn.dataset.slot);
       }
     });
 
@@ -1698,6 +1969,46 @@
       }
     });
     document.getElementById('item-sheet-save').addEventListener('click', saveItemSheet);
+    document.getElementById('item-sheet-delete').addEventListener('click', deleteEditingExtraItem);
+
+    // ジョイフルメニュー選択シート
+    document.getElementById('btn-open-joyfull').addEventListener('click', () => openJoyfullModal());
+    document.getElementById('joyfull-modal-close').addEventListener('click', closeJoyfullModal);
+    document.getElementById('joyfull-modal-done').addEventListener('click', closeJoyfullModal);
+    document.getElementById('joyfull-modal-backdrop').addEventListener('click', e => {
+      if (e.target.id === 'joyfull-modal-backdrop') closeJoyfullModal();
+    });
+    document.getElementById('joy-slot-tabs').addEventListener('click', e => {
+      const btn = e.target.closest('.joy-slot-btn');
+      if (!btn) return;
+      joyfullTargetSlot = btn.dataset.slot;
+      updateJoyfullSlotTabs();
+      renderJoyfullMenuList();
+    });
+    document.getElementById('joy-category-select').addEventListener('change', e => {
+      joyfullCategory = e.target.value;
+      renderJoyfullMenuList();
+    });
+    const joySearchInput = document.getElementById('joy-search-input');
+    const joySearchClear = document.getElementById('joy-search-clear');
+    joySearchInput.addEventListener('input', () => {
+      joyfullSearchQuery = joySearchInput.value;
+      joySearchClear.hidden = joyfullSearchQuery.trim() === '';
+      renderJoyfullMenuList();
+    });
+    joySearchClear.addEventListener('click', () => {
+      joyfullSearchQuery = '';
+      joySearchInput.value = '';
+      joySearchClear.hidden = true;
+      renderJoyfullMenuList();
+      joySearchInput.focus();
+    });
+    document.getElementById('joy-menu-list').addEventListener('click', e => {
+      const addBtn = e.target.closest('.joy-add-btn');
+      if (addBtn) {
+        addJoyfullMenuItem(addBtn.dataset.joyId);
+      }
+    });
 
     // 振り返りタブ
     document.getElementById('review-date-input').addEventListener('change', e => {

@@ -428,6 +428,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   padding: 10px 14px;
   background: var(--surface-sub);
   border-bottom: 1px solid var(--border);
@@ -1938,4 +1939,243 @@ button {
     height: calc(68px + env(safe-area-inset-bottom, 0px));
     padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* ジョイフル連携UI */
+.joyfull-launch-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1.5px solid #fbbf24;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.joyfull-launch-btn:active {
+  background: #fffbeb;
+}
+
+.joyfull-launch-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.joyfull-badge-pill {
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.joyfull-launch-arrow {
+  font-size: 13px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 4px 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.item-source-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.slot-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slot-joy-btn {
+  min-height: 36px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fbbf24;
+  font-size: 12px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.slot-joy-btn:active {
+  background: #fef3c7;
+}
+
+#item-sheet-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.joy-controls {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.joy-slot-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.joy-slot-btn {
+  min-height: 42px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.joy-slot-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.joy-category-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.joy-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.joy-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 40px 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sub);
+  font-size: 15px;
+}
+
+.joy-search-input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  background: var(--surface);
+}
+
+.joy-search-clear {
+  position: absolute;
+  right: 4px;
+  min-width: 38px;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+.joy-result-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.joy-menu-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+}
+
+.joy-menu-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.joy-menu-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.joy-menu-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.joy-menu-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.joy-menu-meta strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.joy-add-btn {
+  flex-shrink: 0;
+  min-width: 68px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.joy-add-btn:active {
+  background: var(--primary-dark);
+}
+
+.joy-add-btn.added {
+  background: var(--done-bg);
+  color: var(--done-text);
+  border: 1px solid var(--done-border);
 }

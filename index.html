@@ -90,6 +90,15 @@
           <div id="pattern-chips" class="pattern-chips" role="radiogroup" aria-label="食事パターンのクイック選択"></div>
         </section>
 
+        <!-- ジョイフルメニュー追加バー -->
+        <button type="button" id="btn-open-joyfull" class="joyfull-launch-btn">
+          <span class="joyfull-launch-left">
+            <span class="joyfull-badge-pill">Joyfull</span>
+            <span>ジョイフルのメニューを追加</span>
+          </span>
+          <span class="joyfull-launch-arrow">＋ 選ぶ</span>
+        </button>
+
         <!-- 時間帯ごとのチェックリスト -->
         <div id="meal-sections-container" class="meal-sections"></div>
 
@@ -264,7 +273,8 @@
         </div>
       </div>
 
-      <div class="sheet-footer">
+      <div class="sheet-footer" id="item-sheet-footer">
+        <button type="button" id="item-sheet-delete" class="danger-outline-btn full-btn" hidden>この追加メニューを削除</button>
         <button type="button" id="item-sheet-save" class="primary-btn full-btn">保存する</button>
       </div>
     </div>
@@ -400,6 +410,45 @@
     </div>
   </div>
 
+  <!-- ボトムシート: ジョイフルメニュー選択 -->
+  <div id="joyfull-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet tall-sheet" role="dialog" aria-modal="true" aria-labelledby="joyfull-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <span class="sheet-kicker">公式栄養成分（2026年12月版）</span>
+          <h2 id="joyfull-modal-title" class="sheet-title">🍽️ ジョイフルから追加</h2>
+        </div>
+        <button type="button" id="joyfull-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="joy-controls">
+        <div class="joy-slot-tabs" id="joy-slot-tabs" role="radiogroup" aria-label="追加先の時間帯">
+          <button type="button" class="joy-slot-btn" data-slot="morning">🌅 朝</button>
+          <button type="button" class="joy-slot-btn" data-slot="lunch">☀️ 昼</button>
+          <button type="button" class="joy-slot-btn" data-slot="snack">⚡ 間食</button>
+          <button type="button" class="joy-slot-btn" data-slot="dinner">🌙 夕</button>
+        </div>
+
+        <div class="joy-filter-row">
+          <select id="joy-category-select" class="joy-category-select" aria-label="カテゴリで絞り込み"></select>
+        </div>
+
+        <div class="joy-search-wrap">
+          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名で検索（例：鮭・唐揚げ・ハンバーグ）" autocomplete="off">
+          <button type="button" id="joy-search-clear" class="joy-search-clear" hidden aria-label="検索をクリア">✕</button>
+        </div>
+        <div id="joy-result-count" class="joy-result-count"></div>
+      </div>
+
+      <div id="joy-menu-list" class="joy-menu-list"></div>
+
+      <div class="sheet-footer">
+        <button type="button" id="joyfull-modal-done" class="primary-btn full-btn">完了（記録画面へ戻る）</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 汎用確認モーダル -->
   <div id="confirm-modal-backdrop" class="sheet-backdrop center-modal" hidden>
     <div class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
@@ -413,6 +462,7 @@
   </div>
 
   <script src="data.js"></script>
+  <script src="joyfull-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
