@@ -34,7 +34,9 @@ window.MEAL_APP_CONSTANTS = {
     sex: 'male',
     activityFactor: 1.55,
     proteinPerKg: 1.8,
-    fatPercent: 25
+    fatPercent: 25,
+    dailyCalorieDelta: -500,
+    useLbmCalc: true
   }
 };
 

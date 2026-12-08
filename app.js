@@ -88,11 +88,14 @@
   let editingPatternDraft = null; // { mode: 'create' | 'edit', pattern }
   let profileDraftSex = 'male';
   let activeShopId = 'joyfull';
+  let activePickerMode = 'restaurant'; // 'restaurant' | 'savas' | 'vegetable' | 'fruit'
+  let fruitUnitMode = 'serving'; // 'serving' | 'grams'
   let joyfullTargetSlot = 'lunch';
   let joyfullCategory = 'all';
   let joyfullSearchQuery = '';
   let joyfullServings = 1;
   let editingCustomFoodId = null;
+  let customFoodDefaultGroup = 'restaurant';
   let confirmResolver = null;
   let toastTimer = null;
   let noteSaveTimer = null;
@@ -103,6 +106,7 @@
       patterns: cloneDeep(window.DEFAULT_PATTERNS),
       lastUsedPatternId: window.DEFAULT_PATTERNS[0].id,
       profile: cloneDeep(DEFAULT_PROFILE),
+      inbodyByDate: {},
       joyfullRecentIds: [],
       customFoods: [],
       logs: {}
@@ -128,6 +132,7 @@
         parsed.lastUsedPatternId = parsed.patterns[0].id;
       }
       parsed.profile = { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) };
+      parsed.inbodyByDate = parsed.inbodyByDate && typeof parsed.inbodyByDate === 'object' ? parsed.inbodyByDate : {};
       parsed.joyfullRecentIds = Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [];
       parsed.customFoods = Array.isArray(parsed.customFoods) ? parsed.customFoods : [];
       return parsed;
@@ -319,38 +324,123 @@
     return state.profile;
   }
 
+  function resolveBodyCompForDate(ymd) {
+    const map = state.inbodyByDate || {};
+    const dates = Object.keys(map)
+      .filter(d => d <= ymd && map[d] && (Number(map[d].bodyFatPct) > 0 || Number(map[d].bodyFatMassKg) > 0))
+      .sort((a, b) => (a < b ? 1 : -1));
+    if (dates.length === 0) return null;
+    const refDate = dates[0];
+    return {
+      entry: map[refDate],
+      isDirect: refDate === ymd,
+      refDate
+    };
+  }
+
+  function getSortedInbodyEntries() {
+    const map = state.inbodyByDate || {};
+    return Object.values(map)
+      .filter(e => e && e.date)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  }
+
+  function computeLbmFromBodyComp(weightKg, bodyComp) {
+    if (!bodyComp) return null;
+    const w = Number(weightKg) || Number(bodyComp.weightKg) || 0;
+    if (w <= 0) return null;
+    const rawPct = Number(bodyComp.bodyFatPct) || 0;
+    const rawFatMass = Number(bodyComp.bodyFatMassKg) || 0;
+    const measureW = Number(bodyComp.weightKg) || w;
+
+    let fatPct = rawPct;
+    if (fatPct <= 0 && rawFatMass > 0 && measureW > 0) {
+      fatPct = round1((rawFatMass / measureW) * 100);
+    }
+    if (fatPct <= 0 || fatPct >= 80) return null;
+
+    let fatMassKg;
+    if (rawFatMass > 0 && Math.abs(w - measureW) < 0.05) {
+      fatMassKg = round1(rawFatMass);
+    } else {
+      fatMassKg = round1(w * (fatPct / 100));
+    }
+    const lbmKg = round1(Math.max(20, w - fatMassKg));
+    return { lbmKg, fatMassKg, fatPct: round1(fatPct) };
+  }
+
   function resolveWeightForDate(ymd) {
     const profile = getProfile();
     const direct = state.logs[ymd]?.weightKg;
     if (typeof direct === 'number' && direct > 0) {
       return { weightKg: direct, isDirect: true, refDate: ymd };
     }
+    const directInbodyW = state.inbodyByDate?.[ymd]?.weightKg;
+    if (typeof directInbodyW === 'number' && directInbodyW > 0) {
+      return { weightKg: directInbodyW, isDirect: true, refDate: ymd };
+    }
     const pastDates = Object.keys(state.logs)
       .filter(d => d < ymd && typeof state.logs[d]?.weightKg === 'number' && state.logs[d].weightKg > 0)
       .sort((a, b) => (a < b ? 1 : -1));
-    if (pastDates.length > 0) {
-      const refDate = pastDates[0];
-      return { weightKg: state.logs[refDate].weightKg, isDirect: false, refDate };
+    const pastInbody = Object.keys(state.inbodyByDate || {})
+      .filter(d => d < ymd && typeof state.inbodyByDate[d]?.weightKg === 'number' && state.inbodyByDate[d].weightKg > 0)
+      .sort((a, b) => (a < b ? 1 : -1));
+
+    const bestLogDate = pastDates[0] || '';
+    const bestInbodyDate = pastInbody[0] || '';
+    if (bestLogDate || bestInbodyDate) {
+      if (bestInbodyDate > bestLogDate) {
+        return { weightKg: state.inbodyByDate[bestInbodyDate].weightKg, isDirect: false, refDate: bestInbodyDate };
+      }
+      return { weightKg: state.logs[bestLogDate].weightKg, isDirect: false, refDate: bestLogDate };
     }
     return { weightKg: Number(profile.baseWeightKg) || 65.0, isDirect: false, refDate: null };
   }
 
-  function computeBodyTargets(weightKg, profile = getProfile()) {
+  function computeBodyTargets(weightKg, profile = getProfile(), bodyComp = null) {
     const w = Number(weightKg) || 65.0;
     const h = Number(profile.heightCm) || 170;
     const a = Number(profile.age) || 30;
     const factor = Number(profile.activityFactor) || 1.55;
     const pPerKg = Number(profile.proteinPerKg) || 1.8;
     const fPct = Number(profile.fatPercent) || 25;
+    const calorieDelta = Number.isFinite(Number(profile.dailyCalorieDelta)) ? Number(profile.dailyCalorieDelta) : -500;
 
-    const base = 10 * w + 6.25 * h - 5 * a;
-    const bmr = Math.round(profile.sex === 'female' ? base - 161 : base + 5);
+    const lbmInfo = profile.useLbmCalc !== false ? computeLbmFromBodyComp(w, bodyComp) : null;
+
+    let bmr;
+    let p;
+    let calcBasis = 'weight';
+    if (lbmInfo && lbmInfo.lbmKg > 0) {
+      // Katch-McArdle式 + 除脂肪体重ベースP目標
+      bmr = Math.round(370 + 21.6 * lbmInfo.lbmKg);
+      p = round1(lbmInfo.lbmKg * pPerKg);
+      calcBasis = 'lbm';
+    } else {
+      const base = 10 * w + 6.25 * h - 5 * a;
+      bmr = Math.round(profile.sex === 'female' ? base - 161 : base + 5);
+      p = round1(w * pPerKg);
+    }
+
     const tdee = Math.round(bmr * factor);
-    const p = round1(w * pPerKg);
-    const f = round1((tdee * (fPct / 100)) / 9);
-    const c = round1(Math.max(0, (tdee - p * 4 - f * 9) / 4));
+    const targetKcal = Math.max(1000, Math.round(tdee + calorieDelta));
+    const f = round1((targetKcal * (fPct / 100)) / 9);
+    const c = round1(Math.max(0, (targetKcal - p * 4 - f * 9) / 4));
 
-    return { weightKg: round1(w), bmr, tdee, p, f, c };
+    return {
+      weightKg: round1(w),
+      bmr,
+      tdee,
+      targetKcal,
+      calorieDelta,
+      p,
+      f,
+      c,
+      calcBasis,
+      lbmKg: lbmInfo ? lbmInfo.lbmKg : null,
+      fatMassKg: lbmInfo ? lbmInfo.fatMassKg : null,
+      fatPct: lbmInfo ? lbmInfo.fatPct : null
+    };
   }
 
   function getBalanceBadgeClass(diffKcal) {
@@ -364,14 +454,41 @@
     return diff < 0 ? 'diff-text-minus' : 'diff-text-plus';
   }
 
+  function buildMenuAdviceHtml(stats, body) {
+    const lines = [];
+    const pGapPlan = round1(body.p - stats.target.p);
+    const pGapNow = round1(body.p - stats.consumed.p);
+
+    if (pGapPlan > 5) {
+      lines.push(`・P目安 <strong>${formatNum(body.p)}g</strong> に対し予定が <strong>${formatNum(pGapPlan)}g 不足</strong> → 🧃ザバス等を1本追加すると近づきます`);
+    } else if (pGapNow > 5) {
+      lines.push(`・目標Pまであと <strong>${formatNum(pGapNow)}g</strong>（予定メニューで達成可能）`);
+    } else {
+      lines.push(`・目標P <strong>${formatNum(body.p)}g</strong> ラインをしっかり確保できています ✓`);
+    }
+
+    const kcalPlanDiff = Math.round(stats.target.kcal - body.targetKcal);
+    if (kcalPlanDiff < -180) {
+      lines.push(`・目標摂取 <strong>${body.targetKcal.toLocaleString()}kcal</strong> より予定が <strong>${Math.abs(kcalPlanDiff)}kcal 控えめ</strong>（果物・野菜や主食の分量UPの余裕あり）`);
+    } else if (kcalPlanDiff > 180) {
+      lines.push(`・目標摂取 <strong>${body.targetKcal.toLocaleString()}kcal</strong> より予定が <strong>+${kcalPlanDiff}kcal 多め</strong>（主食を0.75人前等に抑えると調整しやすいです）`);
+    } else {
+      lines.push(`・予定エネルギーは目標摂取 (<strong>${body.targetKcal.toLocaleString()}kcal</strong>) に合っています ✓`);
+    }
+
+    return `<div class="menu-advice-box"><strong>💡 メニュー調整アドバイス</strong><div>${lines.join('<br>')}</div></div>`;
+  }
+
   function renderBodyBalanceBlocks(log, stats) {
     const profile = getProfile();
     const weightInfo = resolveWeightForDate(selectedDate);
+    const bodyCompInfo = resolveBodyCompForDate(selectedDate);
     const summaryBar = document.getElementById('summary-balance-bar');
     const gapPanel = document.getElementById('body-gap-panel');
     const weightInput = document.getElementById('daily-weight-input');
     const weightHint = document.getElementById('weight-ref-hint');
     const weightClearBtn = document.getElementById('btn-weight-clear');
+    const inbodyBanner = document.getElementById('inbody-active-banner');
 
     if (document.activeElement !== weightInput) {
       weightInput.value = weightInfo.isDirect ? String(weightInfo.weightKg) : '';
@@ -395,33 +512,56 @@
       weightClearBtn.hidden = true;
     }
 
-    if (!profile.isConfigured) {
+    const body = computeBodyTargets(weightInfo.weightKg, profile, bodyCompInfo?.entry || null);
+
+    if (bodyCompInfo) {
+      const ib = bodyCompInfo.entry;
+      const parts = [
+        `📊 InBody (${formatShortMonthDay(ib.date)})`,
+        ib.bodyFatPct ? `体脂肪率 ${formatNum(ib.bodyFatPct)}%` : '',
+        body.fatMassKg ? `体脂肪量 ${formatNum(body.fatMassKg)}kg` : '',
+        body.lbmKg ? `除脂肪体重 <strong>${formatNum(body.lbmKg)}kg</strong>` : '',
+        ib.skeletalMuscleKg ? `骨格筋 ${formatNum(ib.skeletalMuscleKg)}kg` : '',
+        ib.visceralFatLevel ? `内臓脂肪 ${ib.visceralFatLevel}Lv` : '',
+        ib.waistCm ? `腹囲 ${formatNum(ib.waistCm)}cm` : ''
+      ].filter(Boolean);
+      inbodyBanner.hidden = false;
+      inbodyBanner.innerHTML = parts.join(' ・ ');
+    } else {
+      inbodyBanner.hidden = false;
+      inbodyBanner.innerHTML = '💡 「📊 InBody」から体脂肪率・骨格筋量を記録すると、除脂肪体重 (LBM) ベースで正確に計算できます';
+    }
+
+    if (!profile.isConfigured && !bodyCompInfo) {
       summaryBar.innerHTML = `
-        <span class="sb-left">⚖️ 身長・体重を設定して必要エネルギー差を表示</span>
+        <span class="sb-left">⚖️ 身長・InBodyを設定して必要エネルギー差を表示</span>
         <span class="sb-right"><span class="sb-diff diff-even">設定する</span></span>
       `;
       gapPanel.innerHTML = `
         <button type="button" class="gap-setup-cta" data-action="open-profile">
-          ⚙️ 身長・年齢・活動レベルを設定して、体重別の必要kcal・PFC差を表示する
+          ⚙️ 身体設定・InBody記録を行って、除脂肪体重ベースの目標kcal・PFC差を表示する
         </button>
       `;
       return;
     }
 
-    const body = computeBodyTargets(weightInfo.weightKg, profile);
-    const planDiff = stats.target.kcal - body.tdee;
-    const nowDiff = stats.consumed.kcal - body.tdee;
-    const pDiff = round1(stats.target.p - body.p);
-    const fDiff = round1(stats.target.f - body.f);
-    const cDiff = round1(stats.target.c - body.c);
+    const planDiffTarget = stats.target.kcal - body.targetKcal;
+    const nowDiffTdee = stats.consumed.kcal - body.tdee;
+    const nowDiffTarget = stats.consumed.kcal - body.targetKcal;
+    const pDiffPlan = round1(stats.target.p - body.p);
+    const fDiffPlan = round1(stats.target.f - body.f);
+    const cDiffPlan = round1(stats.target.c - body.c);
 
     summaryBar.innerHTML = `
-      <span class="sb-left">消費目安 <strong>${body.tdee.toLocaleString()}</strong>kcal (${formatNum(body.weightKg)}kg)</span>
+      <span class="sb-left">目標摂取 <strong>${body.targetKcal.toLocaleString()}</strong>kcal / 消費 ${body.tdee.toLocaleString()}</span>
       <span class="sb-right">
-        <span class="sb-diff ${getBalanceBadgeClass(planDiff)}">予定 ${formatSigned(planDiff)}</span>
-        <span class="sb-diff ${getBalanceBadgeClass(nowDiff)}">今 ${formatSigned(nowDiff)}</span>
+        <span class="sb-diff ${getBalanceBadgeClass(nowDiffTarget)}">目標差 ${formatSigned(nowDiffTarget)}</span>
       </span>
     `;
+
+    const basisBadge = body.calcBasis === 'lbm'
+      ? `LBM ${formatNum(body.lbmKg)}kg基準`
+      : `体重 ${formatNum(body.weightKg)}kg基準`;
 
     gapPanel.innerHTML = `
       <div class="gap-metrics-box">
@@ -429,34 +569,35 @@
           <div>
             <span class="gap-cell-label">消費目安 (TDEE)</span>
             <span class="gap-cell-val">${body.tdee.toLocaleString()} kcal</span>
-            <span class="gap-cell-sub">基礎代謝 ${body.bmr.toLocaleString()}</span>
+            <span class="gap-cell-sub">基礎代謝 ${body.bmr.toLocaleString()} (${basisBadge})</span>
           </div>
           <div>
-            <span class="gap-cell-label">メニュー予定差</span>
-            <span class="gap-cell-val ${getDiffTextClass(planDiff)}">${formatSigned(planDiff, ' kcal')}</span>
-            <span class="gap-cell-sub">予定 ${stats.target.kcal.toLocaleString()}</span>
+            <span class="gap-cell-label">1日目標摂取</span>
+            <span class="gap-cell-val">${body.targetKcal.toLocaleString()} kcal</span>
+            <span class="gap-cell-sub">TDEE ${formatSigned(body.calorieDelta)} / 予定差 ${formatSigned(planDiffTarget)}</span>
           </div>
           <div>
             <span class="gap-cell-label">現在収支</span>
-            <span class="gap-cell-val ${getDiffTextClass(nowDiff)}">${formatSigned(nowDiff, ' kcal')}</span>
-            <span class="gap-cell-sub">摂取 ${stats.consumed.kcal.toLocaleString()}</span>
+            <span class="gap-cell-val ${getDiffTextClass(nowDiffTdee)}">${formatSigned(nowDiffTdee, ' kcal')}</span>
+            <span class="gap-cell-sub">摂取 ${stats.consumed.kcal.toLocaleString()} (目標差 ${formatSigned(nowDiffTarget)})</span>
           </div>
         </div>
         <div class="gap-pfc-row">
           <div class="gap-pfc-item">
             <span>P目安 <strong>${formatNum(body.p)}g</strong></span>
-            <span class="gap-pfc-diff ${getDiffTextClass(pDiff)}">予定 ${formatSigned(pDiff, 'g')}</span>
+            <span class="gap-pfc-diff ${getDiffTextClass(pDiffPlan)}">予定 ${formatSigned(pDiffPlan, 'g')}</span>
           </div>
           <div class="gap-pfc-item">
             <span>F目安 <strong>${formatNum(body.f)}g</strong></span>
-            <span class="gap-pfc-diff ${getDiffTextClass(fDiff)}">予定 ${formatSigned(fDiff, 'g')}</span>
+            <span class="gap-pfc-diff ${getDiffTextClass(fDiffPlan)}">予定 ${formatSigned(fDiffPlan, 'g')}</span>
           </div>
           <div class="gap-pfc-item">
             <span>C目安 <strong>${formatNum(body.c)}g</strong></span>
-            <span class="gap-pfc-diff ${getDiffTextClass(cDiff)}">予定 ${formatSigned(cDiff, 'g')}</span>
+            <span class="gap-pfc-diff ${getDiffTextClass(cDiffPlan)}">予定 ${formatSigned(cDiffPlan, 'g')}</span>
           </div>
         </div>
       </div>
+      ${buildMenuAdviceHtml(stats, body)}
     `;
   }
 
@@ -573,6 +714,12 @@
             sourceTag = `<span class="item-source-tag">Joyfull</span>`;
           } else if (item.source === 'ringerhut') {
             sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span>`;
+          } else if (item.source === 'savas') {
+            sourceTag = `<span class="item-source-tag tag-savas">SAVAS</span>`;
+          } else if (item.source === 'vegetable') {
+            sourceTag = `<span class="item-source-tag tag-veg">野菜</span>`;
+          } else if (item.source === 'fruit') {
+            sourceTag = `<span class="item-source-tag tag-fruit">果物</span>`;
           } else if (item.source === 'custom') {
             sourceTag = `<span class="item-source-tag tag-custom">${escapeHtml(item.shopLabel || 'マイ外食')}</span>`;
           }
@@ -634,7 +781,7 @@
               <span class="meal-count-pill ${allSlotDone ? 'done' : ''}">${slotDoneCount}/${slotItems.length}</span>
             </div>
             <div class="slot-header-actions">
-              <button type="button" class="slot-joy-btn" data-action="open-joyfull-slot" data-slot="${slot.id}">＋外食</button>
+              <button type="button" class="slot-joy-btn" data-action="open-joyfull-slot" data-slot="${slot.id}">＋追加</button>
               <button type="button" class="slot-batch-btn" data-action="toggle-slot" data-slot="${slot.id}">
                 ${allSlotDone ? 'まとめて解除' : 'まとめて完了'}
               </button>
@@ -898,39 +1045,133 @@
     ['丼', 'どん どんぶり']
   ];
 
-  function getRestaurantConfig(shopId = activeShopId) {
-    if (shopId === 'custom') {
-      const customItems = (state.customFoods || []).map(cf => ({
-        ...cf,
-        category: cf.shopName || 'マイ外食'
+  function getPickerDataset(mode = activePickerMode) {
+    if (mode === 'savas') {
+      const items = (window.SAVAS_ITEMS || []).map(it => ({
+        ...it,
+        sourceType: 'savas',
+        shopLabel: 'SAVAS',
+        tagClass: 'tag-savas'
       }));
-      const uniqueShops = Array.from(new Set(customItems.map(i => i.category)));
+      const cats = Array.from(new Set(items.map(i => i.category)));
       return {
-        id: 'custom',
-        label: 'マイ外食',
-        kicker: '自分で登録したお店（Kalori等から保存）',
+        mode: 'savas',
+        title: '🧃 ザバスから追加',
+        kicker: '明治 SAVAS（ドリンク・ヨーグルト・バー 23種）',
+        searchPlaceholder: '商品名・味で検索（例：ココア・ヨーグルト・バー）',
         categories: [
-          { id: 'all', label: 'すべて' },
-          ...uniqueShops.map(name => ({ id: name, label: name }))
+          { id: 'all', label: `すべて (${items.length}品)` },
+          ...cats.map(c => ({ id: c, label: c }))
         ],
-        items: customItems
+        items
       };
     }
-    if (shopId === 'ringerhut') {
+
+    if (mode === 'vegetable') {
+      const customVegs = (state.customFoods || [])
+        .filter(cf => (cf.shopName || '').includes('野菜'))
+        .map(cf => ({
+          ...cf,
+          category: '登録した野菜',
+          sourceType: 'vegetable',
+          shopLabel: '野菜',
+          tagClass: 'tag-veg',
+          isPer100: false
+        }));
+      const baseVegs = (window.VEGETABLE_ITEMS || []).map(it => ({
+        ...it,
+        sourceType: 'vegetable',
+        shopLabel: '野菜',
+        tagClass: 'tag-veg',
+        isPer100: true
+      }));
+      const items = [...customVegs, ...baseVegs];
+      const cats = Array.from(new Set(items.map(i => i.category)));
       return {
-        id: 'ringerhut',
-        label: 'リンガーハット',
-        kicker: 'リンガーハット公式（2026年12月3日版）',
-        categories: window.RINGERHUT_CATEGORIES || [],
-        items: window.RINGERHUT_MENU_ITEMS || []
+        mode: 'vegetable',
+        title: '🥦 野菜を追加',
+        kicker: '野菜ナビ栄養成分表（100g基準）＋自由入力',
+        searchPlaceholder: '野菜名で検索（例：ブロッコリー・キャベツ・トマト）',
+        categories: [
+          { id: 'all', label: `すべて (${items.length}品)` },
+          ...cats.map(c => ({ id: c, label: c }))
+        ],
+        items
       };
     }
+
+    if (mode === 'fruit') {
+      const customFruits = (state.customFoods || [])
+        .filter(cf => (cf.shopName || '').includes('果物'))
+        .map(cf => ({
+          ...cf,
+          category: '登録した果物',
+          sourceType: 'fruit',
+          shopLabel: '果物',
+          tagClass: 'tag-fruit',
+          isFixedCustom: true
+        }));
+      const baseFruits = (window.FRUIT_ITEMS || []).map(it => ({
+        ...it,
+        category: '果物一覧',
+        sourceType: 'fruit',
+        shopLabel: '果物',
+        tagClass: 'tag-fruit',
+        isFixedCustom: false
+      }));
+      const items = [...customFruits, ...baseFruits];
+      return {
+        mode: 'fruit',
+        title: '🍎 果物を追加',
+        kicker: '果物のカロリー表（25品目：1食分目安 / 100g基準）',
+        searchPlaceholder: '果物名で検索（例：バナナ・りんご・みかん・キウイ）',
+        categories: [
+          { id: 'all', label: `すべて (${items.length}品)` },
+          ...(customFruits.length > 0 ? [{ id: '登録した果物', label: `⭐ 登録した果物 (${customFruits.length})` }] : [])
+        ],
+        items
+      };
+    }
+
+    // default: 'restaurant' (ジョイフル・リンガー・マイ外食を一括検索)
+    const joyItems = (window.JOYFULL_MENU_ITEMS || []).map(it => ({
+      ...it,
+      shopId: 'joyfull',
+      sourceType: 'joyfull',
+      shopLabel: 'ジョイフル',
+      tagClass: ''
+    }));
+    const rinItems = (window.RINGERHUT_MENU_ITEMS || []).map(it => ({
+      ...it,
+      shopId: 'ringerhut',
+      sourceType: 'ringerhut',
+      shopLabel: 'リンガーハット',
+      tagClass: 'tag-ringerhut'
+    }));
+    const customItems = (state.customFoods || [])
+      .filter(cf => !(cf.shopName || '').includes('野菜') && !(cf.shopName || '').includes('果物'))
+      .map(cf => ({
+        ...cf,
+        shopId: 'custom',
+        sourceType: 'custom',
+        category: cf.shopName || 'マイ外食',
+        shopLabel: cf.shopName || 'マイ外食',
+        tagClass: 'tag-custom',
+        isEditableCustom: true
+      }));
+    const allItems = [...customItems, ...joyItems, ...rinItems];
     return {
-      id: 'joyfull',
-      label: 'ジョイフル',
-      kicker: 'ジョイフル公式（2026年12月1日版）',
-      categories: window.JOYFULL_CATEGORIES || [],
-      items: window.JOYFULL_MENU_ITEMS || []
+      mode: 'restaurant',
+      title: '🍽️ 外食メニューから追加',
+      kicker: `全店舗一括検索（ジョイフル ${joyItems.length}品 / リンガー ${rinItems.length}品 / マイ外食 ${customItems.length}品）`,
+      searchPlaceholder: 'メニュー名・店名で一括検索（例：ちゃんぽん・さけ・資さん）',
+      categories: [
+        { id: 'all', label: `すべてのお店・メニュー (${allItems.length}品)` },
+        { id: 'shop:joyfull', label: `🟡 ジョイフルのみ (${joyItems.length}品)` },
+        { id: 'shop:ringerhut', label: `🔴 リンガーハットのみ (${rinItems.length}品)` },
+        { id: 'shop:custom', label: `⭐ マイ外食のみ (${customItems.length}品)` }
+      ],
+      items: allItems
     };
   }
 
@@ -961,15 +1202,15 @@
   }
 
   function renderRestaurantCategoryOptions() {
-    const shop = getRestaurantConfig(activeShopId);
+    const dataset = getPickerDataset(activePickerMode);
     const catSelect = document.getElementById('joy-category-select');
-    const recentItems = (state.joyfullRecentIds || []).filter(id => shop.items.some(it => it.id === id));
+    const recentItems = (state.joyfullRecentIds || []).filter(id => dataset.items.some(it => it.id === id));
     const options = [];
-    options.push(`<option value="all">すべて (${shop.items.length}品)</option>`);
+    options.push(`<option value="all">${escapeHtml(dataset.categories[0].label)}</option>`);
     if (recentItems.length > 0) {
-      options.push(`<option value="recent">★ 最近使ったメニュー (${recentItems.length}品)</option>`);
+      options.push(`<option value="recent">★ 最近使った (${recentItems.length}品)</option>`);
     }
-    shop.categories.filter(c => c.id !== 'all').forEach(c => {
+    dataset.categories.slice(1).forEach(c => {
       options.push(`<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`);
     });
     catSelect.innerHTML = options.join('');
@@ -977,6 +1218,64 @@
       joyfullCategory = 'all';
     }
     catSelect.value = joyfullCategory;
+    document.getElementById('joy-filter-row').hidden = options.length <= 1;
+  }
+
+  function configureAmountChipsForMode() {
+    const chipsEl = document.getElementById('joy-servings-chips');
+    const labelEl = document.getElementById('joy-servings-label');
+    const unitEl = document.getElementById('joy-servings-unit');
+    const inputEl = document.getElementById('joy-servings-input');
+    const fruitToggle = document.getElementById('fruit-unit-toggle');
+
+    fruitToggle.hidden = activePickerMode !== 'fruit';
+
+    let chips;
+    if (activePickerMode === 'vegetable' || (activePickerMode === 'fruit' && fruitUnitMode === 'grams')) {
+      labelEl.textContent = '量';
+      unitEl.textContent = 'g';
+      inputEl.step = '5';
+      inputEl.min = '1';
+      inputEl.max = '2000';
+      chips = [
+        { val: 50, text: '50' },
+        { val: 100, text: '100' },
+        { val: 150, text: '150' }
+      ];
+    } else if (activePickerMode === 'savas') {
+      labelEl.textContent = '本数';
+      unitEl.textContent = '本/食';
+      inputEl.step = '0.5';
+      inputEl.min = '0.5';
+      inputEl.max = '10';
+      chips = [
+        { val: 0.5, text: '0.5' },
+        { val: 1, text: '1' },
+        { val: 2, text: '2' }
+      ];
+    } else {
+      labelEl.textContent = '分量';
+      unitEl.textContent = activePickerMode === 'fruit' ? '食分' : '人前';
+      inputEl.step = '0.1';
+      inputEl.min = '0.1';
+      inputEl.max = '10';
+      chips = [
+        { val: 0.5, text: '0.5' },
+        { val: 1, text: '1' },
+        { val: 1.5, text: '1.5' }
+      ];
+    }
+
+    chipsEl.innerHTML = chips
+      .map(c => `<button type="button" class="joy-srv-chip" data-srv="${c.val}">${c.text}</button>`)
+      .join('');
+
+    if (activePickerMode === 'fruit') {
+      document.querySelectorAll('#fruit-unit-toggle .fruit-unit-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.fruitUnit === fruitUnitMode);
+      });
+    }
+    updateRestaurantServingsUI();
   }
 
   function updateRestaurantServingsUI() {
@@ -989,22 +1288,31 @@
     }
   }
 
-  function openJoyfullModal(slotId = null) {
+  function openJoyfullModal(slotId = null, mode = 'restaurant') {
+    activePickerMode = mode || 'restaurant';
     joyfullTargetSlot = slotId || detectDefaultSlotByHour();
     joyfullSearchQuery = '';
-    joyfullServings = 1;
     joyfullCategory = 'all';
+    if (activePickerMode === 'vegetable') {
+      joyfullServings = 100;
+    } else if (activePickerMode === 'fruit') {
+      fruitUnitMode = 'serving';
+      joyfullServings = 1;
+    } else {
+      joyfullServings = 1;
+    }
 
-    document.querySelectorAll('#shop-select-tabs .shop-tab-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.shop === activeShopId);
-    });
-    document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
-    document.getElementById('custom-shop-toolbar').hidden = activeShopId !== 'custom';
+    const dataset = getPickerDataset(activePickerMode);
+    document.getElementById('joyfull-modal-title').textContent = dataset.title;
+    document.getElementById('joyfull-modal-kicker').textContent = dataset.kicker;
+    document.getElementById('custom-shop-toolbar').hidden = activePickerMode !== 'restaurant';
+    document.getElementById('produce-custom-toolbar').hidden = !(activePickerMode === 'vegetable' || activePickerMode === 'fruit');
 
+    configureAmountChipsForMode();
     renderRestaurantCategoryOptions();
-    updateRestaurantServingsUI();
 
     const searchInput = document.getElementById('joy-search-input');
+    searchInput.placeholder = dataset.searchPlaceholder;
     searchInput.value = '';
     document.getElementById('joy-search-clear').hidden = true;
 
@@ -1023,11 +1331,78 @@
     });
   }
 
+  function computePickerItemMacros(item) {
+    const amt = Math.max(0.1, Number(joyfullServings) || 1);
+    if (item.sourceType === 'vegetable') {
+      if (item.isPer100) {
+        const factor = amt / 100;
+        return {
+          kcal: Math.round(item.kcal100 * factor),
+          p: round1(item.p100 * factor),
+          f: round1(item.f100 * factor),
+          c: round1(item.c100 * factor),
+          amountLabel: `${formatNum(amt)}g`,
+          baseNote: `100gあたり ${item.kcal100}kcal`,
+          storeRatioAs1: true
+        };
+      }
+      const srvFactor = amt / 100;
+      return {
+        kcal: Math.round((item.kcal || 0) * srvFactor),
+        p: round1((item.p || 0) * srvFactor),
+        f: round1((item.f || 0) * srvFactor),
+        c: round1((item.c || 0) * srvFactor),
+        amountLabel: `${formatNum(amt)}g換算`,
+        baseNote: `登録値(100g) ${item.kcal}kcal`,
+        storeRatioAs1: true
+      };
+    }
+
+    if (item.sourceType === 'fruit') {
+      if (item.isFixedCustom) {
+        const factor = fruitUnitMode === 'grams' ? amt / 100 : amt;
+        return {
+          kcal: Math.round((item.kcal || 0) * factor),
+          p: round1((item.p || 0) * factor),
+          f: round1((item.f || 0) * factor),
+          c: round1((item.c || 0) * factor),
+          amountLabel: fruitUnitMode === 'grams' ? `${formatNum(amt)}g` : `${formatNum(amt)}食分`,
+          baseNote: `登録値 ${item.kcal}kcal`,
+          storeRatioAs1: true
+        };
+      }
+      const grams = fruitUnitMode === 'grams' ? amt : round1(item.servingG * amt);
+      const factor = grams / 100;
+      return {
+        kcal: Math.round(item.kcal100 * factor),
+        p: round1(item.p100 * factor),
+        f: round1(item.f100 * factor),
+        c: round1(item.c100 * factor),
+        amountLabel: fruitUnitMode === 'grams'
+          ? `${formatNum(grams)}g`
+          : `${amt === 1 ? item.servingLabel : `${item.servingLabel} ×${formatNum(amt)}`}`,
+        baseNote: `100g ${item.kcal100}kcal`,
+        storeRatioAs1: true
+      };
+    }
+
+    // restaurant or savas
+    return {
+      kcal: Math.round((Number(item.kcal) || 0) * amt),
+      p: round1((Number(item.p) || 0) * amt),
+      f: round1((Number(item.f) || 0) * amt),
+      c: round1((Number(item.c) || 0) * amt),
+      amountLabel: amt === 1 ? '' : `${formatNum(amt)}人前`,
+      baseNote: amt !== 1 ? `1人前 ${item.kcal}kcal` : (item.unitLabel ? `${item.unitLabel}` : ''),
+      storeRatioAs1: false
+    };
+  }
+
   function renderJoyfullMenuList() {
     const listEl = document.getElementById('joy-menu-list');
     const countEl = document.getElementById('joy-result-count');
-    const shop = getRestaurantConfig(activeShopId);
-    const allItems = shop.items;
+    const dataset = getPickerDataset(activePickerMode);
+    const allItems = dataset.items;
     const tokens = String(joyfullSearchQuery || '')
       .trim()
       .split(/\s+/)
@@ -1040,30 +1415,29 @@
       filtered = recentSet
         .map(id => allItems.find(it => it.id === id))
         .filter(Boolean);
+    } else if (joyfullCategory.startsWith('shop:')) {
+      const shopKey = joyfullCategory.slice(5);
+      filtered = allItems.filter(it => it.shopId === shopKey);
     } else if (joyfullCategory !== 'all' && joyfullCategory !== 'recent') {
       filtered = allItems.filter(it => it.category === joyfullCategory);
     }
 
     if (tokens.length > 0) {
       filtered = filtered.filter(it => {
-        const hay = buildSearchHaystack((it.shopName ? `${it.shopName} ` : '') + it.name);
+        const hay = buildSearchHaystack((it.shopLabel ? `${it.shopLabel} ` : '') + it.name);
         return tokens.every(tk => hay.includes(tk));
       });
     }
 
     const totalHits = filtered.length;
-    const maxRender = 120;
+    const maxRender = 140;
     const visibleItems = filtered.slice(0, maxRender);
     countEl.textContent = totalHits > maxRender
-      ? `${totalHits}件中 先頭${maxRender}件を表示（検索で絞り込めます）`
+      ? `${totalHits}件ヒット中 先頭${maxRender}件を表示（検索ワードで絞り込めます）`
       : `${totalHits}件ヒット`;
 
     if (visibleItems.length === 0) {
-      if (shop.id === 'custom' && shop.items.length === 0) {
-        listEl.innerHTML = '<div class="empty-state">まだマイ外食メニューが登録されていません。<br>上の「Kalori（カロリ）で全店舗・メニューを検索」で調べたメニューを「＋ 調べたメニューを登録する」から保存すると、ここに全店舗分が一覧表示されます。</div>';
-      } else {
-        listEl.innerHTML = `<div class="empty-state">該当する${escapeHtml(shop.label)}のメニューがありません。<br>検索語やカテゴリを変えてみてください。</div>`;
-      }
+      listEl.innerHTML = '<div class="empty-state">該当する項目がありません。<br>検索語や絞り込み条件を変えてみてください。</div>';
       return;
     }
 
@@ -1075,32 +1449,26 @@
       }
     });
 
-    const srv = Math.max(0.1, Number(joyfullServings) || 1);
-    const isScaled = srv !== 1;
-
     listEl.innerHTML = visibleItems
       .map(item => {
         const count = addedCounts[item.id] || 0;
         const btnLabel = count > 0 ? `✓ 追加(${count})` : '＋ 追加';
         const btnClass = count > 0 ? 'joy-add-btn added' : 'joy-add-btn';
-        const dispKcal = Math.round(item.kcal * srv);
-        const dispP = formatNum(item.p * srv);
-        const dispF = formatNum(item.f * srv);
-        const dispC = formatNum(item.c * srv);
-        const prefix = isScaled ? `${formatNum(srv)}人前: ` : '';
-        const baseNote = isScaled ? ` (1人前 ${item.kcal})` : '';
-        const shopTag = shop.id === 'custom'
-          ? `<span class="item-source-tag tag-custom">${escapeHtml(item.shopName || 'マイ外食')}</span> `
+        const calc = computePickerItemMacros(item);
+        const prefix = calc.amountLabel ? `${calc.amountLabel}: ` : '';
+        const baseNote = calc.baseNote ? ` (${calc.baseNote})` : '';
+        const sourceBadge = item.shopLabel
+          ? `<span class="item-source-tag ${item.tagClass || ''}">${escapeHtml(item.shopLabel)}</span> `
           : '';
-        const editBtn = shop.id === 'custom'
+        const editBtn = (item.isEditableCustom || item.isFixedCustom)
           ? `<button type="button" class="custom-edit-mini" data-edit-custom-id="${escapeHtml(item.id)}">編集</button>`
           : '';
         return `
           <div class="joy-menu-card">
             <div class="joy-menu-info">
-              <div class="joy-menu-name">${shopTag}${escapeHtml(item.name)}</div>
+              <div class="joy-menu-name">${sourceBadge}${escapeHtml(item.name)}</div>
               <div class="joy-menu-meta">
-                ${prefix}<strong>${dispKcal}kcal</strong> ・ P${dispP} / F${dispF} / C${dispC}${baseNote}
+                ${escapeHtml(prefix)}<strong>${calc.kcal}kcal</strong> ・ P${formatNum(calc.p)} / F${formatNum(calc.f)} / C${formatNum(calc.c)}${escapeHtml(baseNote)}
               </div>
             </div>
             <div class="custom-item-actions">
@@ -1114,71 +1482,85 @@
   }
 
   function addJoyfullMenuItem(menuId) {
-    const shop = getRestaurantConfig(activeShopId);
-    const item = shop.items.find(it => it.id === menuId);
+    const dataset = getPickerDataset(activePickerMode);
+    const item = dataset.items.find(it => it.id === menuId);
     if (!item) return;
 
-    const srv = Math.max(0.1, Math.min(10, round1(Number(joyfullServings) || 1)));
+    const calc = computePickerItemMacros(item);
+    const amt = Math.max(0.1, Number(joyfullServings) || 1);
     const log = getOrCreateDayLog(selectedDate);
     if (!Array.isArray(log.extraItems)) {
       log.extraItems = [];
     }
     const newId = uid('ext');
-    const shopLabel = shop.id === 'custom' ? (item.shopName || 'マイ外食') : shop.label;
+    const isGramUnit = calc.storeRatioAs1;
+    const itemDisplayName = isGramUnit && calc.amountLabel
+      ? `${item.name} (${calc.amountLabel})`
+      : item.name;
+
     log.extraItems.push({
       id: newId,
       joyfullId: item.id,
-      source: shop.id,
-      shopLabel,
+      source: item.sourceType,
+      shopLabel: item.shopLabel,
       slot: joyfullTargetSlot,
-      name: item.name,
-      kcal: item.kcal,
-      p: item.p,
-      f: item.f,
-      c: item.c
+      name: itemDisplayName,
+      kcal: isGramUnit ? calc.kcal : item.kcal,
+      p: isGramUnit ? calc.p : item.p,
+      f: isGramUnit ? calc.f : item.f,
+      c: isGramUnit ? calc.c : item.c
     });
     log.entries[newId] = {
-      status: srv === 1 ? 'done' : 'partial',
-      ratio: srv,
-      memo: `${shopLabel}メニュー`
+      status: isGramUnit ? 'done' : (amt === 1 ? 'done' : 'partial'),
+      ratio: isGramUnit ? 1 : Math.min(10, round1(amt)),
+      memo: `${item.shopLabel}${isGramUnit && calc.amountLabel ? `・${calc.amountLabel}` : ''}`
     };
     log.updatedAt = new Date().toISOString();
 
     const recent = (state.joyfullRecentIds || []).filter(id => id !== item.id);
     recent.unshift(item.id);
-    state.joyfullRecentIds = recent.slice(0, 15);
+    state.joyfullRecentIds = recent.slice(0, 20);
 
     saveState();
     renderRecordView();
     renderJoyfullMenuList();
 
     const slotLabel = MEAL_SLOTS.find(s => s.id === joyfullTargetSlot)?.label || '';
-    const srvText = srv === 1 ? '' : `（${formatNum(srv)}人前）`;
-    showToast(`「${item.name}」${srvText}を${slotLabel}に追加しました`);
+    const amtMsg = calc.amountLabel ? `（${calc.amountLabel}）` : '';
+    showToast(`「${item.name}」${amtMsg}を${slotLabel}に追加しました`);
   }
 
-  // --- マイ外食登録・編集モーダル ---
-  function openCustomFoodModal(editId = null) {
+  // --- マイ外食・自由食材登録・編集モーダル ---
+  function openCustomFoodModal(editId = null, defaultMode = 'restaurant') {
     editingCustomFoodId = editId;
+    customFoodDefaultGroup = defaultMode || 'restaurant';
     const existing = editId ? (state.customFoods || []).find(f => f.id === editId) : null;
-    document.getElementById('custom-food-modal-title').textContent = existing
-      ? '⭐ マイ外食メニューを編集'
-      : '⭐ マイ外食メニューを登録';
+    const isProduce = customFoodDefaultGroup === 'vegetable' || customFoodDefaultGroup === 'fruit';
 
-    const savedShops = (state.customFoods || [])
-      .map(f => f.shopName)
-      .filter(Boolean);
-    const presetNames = Array.from(new Set([...savedShops, '資さんうどん', 'ガスト', 'すき家', 'サイゼリヤ', 'マイ外食'])).slice(0, 8);
-    document.getElementById('cf-shop-presets').innerHTML = presetNames
+    document.getElementById('custom-food-modal-title').textContent = existing
+      ? '⭐ 登録メニュー・食材を編集'
+      : isProduce ? '🥗 野菜・果物の栄養素を自由入力' : '⭐ マイ外食メニューを登録';
+
+    const savedShops = (state.customFoods || []).map(f => f.shopName).filter(Boolean);
+    const presetList = isProduce
+      ? ['野菜 (100g)', '果物 (1食分)', '果物 (100g)']
+      : Array.from(new Set([...savedShops, '資さんうどん', 'ガスト', 'すき家', 'サイゼリヤ', 'マイ外食'])).slice(0, 8);
+
+    document.getElementById('cf-shop-presets').innerHTML = presetList
       .map(name => `<button type="button" class="quick-memo-chip" data-shop-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`)
       .join('');
 
-    document.getElementById('cf-shop').value = existing ? (existing.shopName || '') : (savedShops[0] || '');
+    const defaultShop = existing
+      ? (existing.shopName || '')
+      : (customFoodDefaultGroup === 'vegetable' ? '野菜 (100g)' : customFoodDefaultGroup === 'fruit' ? '果物 (1食分)' : (savedShops[0] || ''));
+
+    document.getElementById('cf-shop').value = defaultShop;
     document.getElementById('cf-name').value = existing ? existing.name : '';
     document.getElementById('cf-kcal').value = existing ? existing.kcal : '';
     document.getElementById('cf-p').value = existing ? existing.p : '';
     document.getElementById('cf-f').value = existing ? existing.f : '';
     document.getElementById('cf-c').value = existing ? existing.c : '';
+    document.getElementById('cf-add-today').checked = !existing && isProduce;
     document.getElementById('cf-delete-btn').hidden = !existing;
     document.getElementById('custom-food-modal-backdrop').hidden = false;
   }
@@ -1192,7 +1574,7 @@
     const shopName = document.getElementById('cf-shop').value.trim() || 'マイ外食';
     const name = document.getElementById('cf-name').value.trim();
     if (!name) {
-      showToast('メニュー名を入力してください');
+      showToast('メニュー・食材名を入力してください');
       document.getElementById('cf-name').focus();
       return;
     }
@@ -1200,11 +1582,13 @@
     const p = Math.max(0, round1(Number(document.getElementById('cf-p').value) || 0));
     const f = Math.max(0, round1(Number(document.getElementById('cf-f').value) || 0));
     const c = Math.max(0, round1(Number(document.getElementById('cf-c').value) || 0));
+    const addToday = document.getElementById('cf-add-today').checked;
 
     if (!Array.isArray(state.customFoods)) {
       state.customFoods = [];
     }
 
+    let savedId = editingCustomFoodId;
     if (editingCustomFoodId) {
       const idx = state.customFoods.findIndex(item => item.id === editingCustomFoodId);
       if (idx >= 0) {
@@ -1212,8 +1596,9 @@
       }
       showToast(`「${name}」を更新しました`);
     } else {
+      savedId = uid('cf');
       state.customFoods.unshift({
-        id: uid('cf'),
+        id: savedId,
         shopName,
         name,
         kcal,
@@ -1221,7 +1606,29 @@
         f,
         c
       });
-      showToast(`「${name}」をマイ外食に登録しました`);
+      showToast(`「${name}」を登録しました`);
+    }
+
+    if (addToday) {
+      const log = getOrCreateDayLog(selectedDate);
+      if (!Array.isArray(log.extraItems)) log.extraItems = [];
+      const extId = uid('ext');
+      const sourceType = shopName.includes('野菜') ? 'vegetable' : shopName.includes('果物') ? 'fruit' : 'custom';
+      log.extraItems.push({
+        id: extId,
+        joyfullId: savedId,
+        source: sourceType,
+        shopLabel: shopName,
+        slot: joyfullTargetSlot || detectDefaultSlotByHour(),
+        name,
+        kcal,
+        p,
+        f,
+        c
+      });
+      log.entries[extId] = { status: 'done', ratio: 1, memo: shopName };
+      log.updatedAt = new Date().toISOString();
+      renderRecordView();
     }
 
     saveState();
@@ -1286,7 +1693,8 @@
       const stats = log ? computeDayStats(log) : null;
       const directWeight = typeof log?.weightKg === 'number' && log.weightKg > 0 ? log.weightKg : null;
       const resolvedW = resolveWeightForDate(ymd).weightKg;
-      const tdee = profile.isConfigured ? computeBodyTargets(resolvedW, profile).tdee : null;
+      const bodyComp = resolveBodyCompForDate(ymd)?.entry || null;
+      const tdee = (profile.isConfigured || bodyComp) ? computeBodyTargets(resolvedW, profile, bodyComp).tdee : null;
       return {
         ymd,
         label: formatShortMonthDay(ymd),
@@ -1484,6 +1892,101 @@
       </div>
     `;
 
+    const inbodySortedDesc = getSortedInbodyEntries();
+    let inbodyChartHtml = '';
+    if (inbodySortedDesc.length > 0) {
+      const latest = inbodySortedDesc[0];
+      const prev = inbodySortedDesc[1] || null;
+      const latestLbm = computeLbmFromBodyComp(latest.weightKg, latest);
+      const prevLbm = prev ? computeLbmFromBodyComp(prev.weightKg, prev) : null;
+
+      const deltaStr = (curr, prevVal, unit = '') => {
+        if (!prev || !curr || !prevVal) return '';
+        return ` (${formatSigned(round1(curr - prevVal), unit)})`;
+      };
+
+      const snapParts = [
+        `<div><strong>最新測定 (${formatDisplayDate(latest.date)})</strong></div>`,
+        `<div>体重 <strong>${formatNum(latest.weightKg)}kg</strong>${escapeHtml(deltaStr(latest.weightKg, prev?.weightKg, 'kg'))}` +
+          (latestLbm ? ` ｜ 除脂肪体重 <strong>${formatNum(latestLbm.lbmKg)}kg</strong>${escapeHtml(deltaStr(latestLbm.lbmKg, prevLbm?.lbmKg, 'kg'))}` : '') +
+        `</div>`,
+        `<div>` +
+          (latest.bodyFatMassKg ? `体脂肪量 <strong>${formatNum(latest.bodyFatMassKg)}kg</strong>${escapeHtml(deltaStr(latest.bodyFatMassKg, prev?.bodyFatMassKg, 'kg'))}` : '') +
+          (latest.bodyFatPct ? ` (${formatNum(latest.bodyFatPct)}%)` : '') +
+          (latest.skeletalMuscleKg ? ` ｜ 骨格筋 <strong>${formatNum(latest.skeletalMuscleKg)}kg</strong>${escapeHtml(deltaStr(latest.skeletalMuscleKg, prev?.skeletalMuscleKg, 'kg'))}` : '') +
+        `</div>`,
+        (latest.visceralFatLevel || latest.waistCm)
+          ? `<div>` +
+            (latest.visceralFatLevel ? `内臓脂肪 <strong>${latest.visceralFatLevel}Lv</strong>${escapeHtml(deltaStr(latest.visceralFatLevel, prev?.visceralFatLevel))}` : '') +
+            (latest.visceralFatLevel && latest.waistCm ? ' ｜ ' : '') +
+            (latest.waistCm ? `腹囲 <strong>${formatNum(latest.waistCm)}cm</strong>${escapeHtml(deltaStr(latest.waistCm, prev?.waistCm, 'cm'))}` : '') +
+            `</div>`
+          : ''
+      ].filter(Boolean).join('');
+
+      let ibGraphSvg = '';
+      if (inbodySortedDesc.length >= 2) {
+        const asc = [...inbodySortedDesc].reverse().slice(-12).map(e => {
+          const lbm = computeLbmFromBodyComp(e.weightKg, e);
+          return {
+            label: formatShortMonthDay(e.date),
+            lbm: lbm ? lbm.lbmKg : null,
+            fat: lbm ? lbm.fatMassKg : (e.bodyFatMassKg || null),
+            muscle: e.skeletalMuscleKg || null
+          };
+        });
+        const allVals = asc.flatMap(pt => [pt.lbm, pt.fat, pt.muscle]).filter(v => typeof v === 'number' && v > 0);
+        if (allVals.length >= 2) {
+          const minV = Math.floor(Math.min(...allVals) - 2);
+          const maxV = Math.ceil(Math.max(...allVals) + 2);
+          const midV = round1((minV + maxV) / 2);
+          const ixPos = i => padL + (asc.length > 1 ? (i / (asc.length - 1)) * plotW : plotW / 2);
+          const iyPos = val => padT + plotH - ((val - minV) / Math.max(1, maxV - minV)) * plotH;
+
+          const iGrid = [minV, midV, maxV].map(v => {
+            const y = iyPos(v).toFixed(1);
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e5e7eb" stroke-width="1" stroke-dasharray="3 3" /><text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" font-size="9.5" fill="#6b7280">${formatNum(v)}</text>`;
+          }).join('');
+          const iX = asc.map((pt, i) => `<text x="${ixPos(i).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="9.5" fill="#6b7280">${pt.label}</text>`).join('');
+
+          const makeSeries = (key, color) => {
+            const pts = asc.map((pt, i) => (pt[key] ? { x: ixPos(i), y: iyPos(pt[key]), v: pt[key] } : null)).filter(Boolean);
+            if (pts.length === 0) return '';
+            const poly = pts.length >= 2 ? `<polyline points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : '';
+            const dots = pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="${color}" stroke="#fff" stroke-width="1.2" />`).join('');
+            return poly + dots;
+          };
+
+          ibGraphSvg = `
+            <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="InBody体組成の推移グラフ" style="margin-top:8px;">
+              ${iGrid}${iX}
+              ${makeSeries('lbm', '#007FC4')}
+              ${makeSeries('fat', '#f59e0b')}
+              ${makeSeries('muscle', '#16a34a')}
+            </svg>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#007FC4"></i>除脂肪体重 (kg)</span>
+              <span><i class="legend-dot" style="background:#f59e0b"></i>体脂肪量 (kg)</span>
+              <span><i class="legend-dot" style="background:#16a34a"></i>骨格筋量 (kg)</span>
+            </div>
+          `;
+        }
+      } else {
+        ibGraphSvg = '<div class="muted-text" style="margin-top:6px;font-size:11px;">※2回以上のInBody記録で除脂肪体重・体脂肪量・骨格筋量の推移グラフが表示されます</div>';
+      }
+
+      inbodyChartHtml = `
+        <div class="chart-block">
+          <div class="chart-head-row">
+            <span class="chart-title">体組成 (InBody) 推移</span>
+            <span class="chart-stat-badge">${inbodySortedDesc.length}回記録</span>
+          </div>
+          <div class="inbody-snapshot-box">${snapParts}</div>
+          ${ibGraphSvg}
+        </div>
+      `;
+    }
+
     bodyEl.innerHTML = `
       <div class="chart-block">
         <div class="chart-head-row">
@@ -1499,6 +2002,7 @@
         </div>
         ${kcalChartContent}
       </div>
+      ${inbodyChartHtml}
     `;
   }
 
@@ -1530,9 +2034,10 @@
         const rate = stats.totalItems > 0 ? Math.round(((stats.doneCount + stats.partialCount * 0.5) / stats.totalItems) * 100) : 0;
         const profile = getProfile();
         const weightInfo = resolveWeightForDate(ymd);
+        const bodyComp = resolveBodyCompForDate(ymd)?.entry || null;
         let balanceTag = '';
-        if (profile.isConfigured) {
-          const body = computeBodyTargets(weightInfo.weightKg, profile);
+        if (profile.isConfigured || bodyComp) {
+          const body = computeBodyTargets(weightInfo.weightKg, profile, bodyComp);
           const diff = stats.consumed.kcal - body.tdee;
           balanceTag = ` ・ 収支${formatSigned(diff)}`;
         }
@@ -1583,21 +2088,23 @@
 
     const profile = getProfile();
     const weightInfo = resolveWeightForDate(reviewDate);
+    const bodyComp = resolveBodyCompForDate(reviewDate)?.entry || null;
     let bodyBalanceHtml = '';
-    if (profile.isConfigured) {
-      const body = computeBodyTargets(weightInfo.weightKg, profile);
+    if (profile.isConfigured || bodyComp) {
+      const body = computeBodyTargets(weightInfo.weightKg, profile, bodyComp);
       const consumedDiff = stats.consumed.kcal - body.tdee;
-      const planDiff = stats.target.kcal - body.tdee;
+      const targetDiff = stats.consumed.kcal - body.targetKcal;
       const pDiff = round1(stats.consumed.p - body.p);
       const weightLabel = weightInfo.isDirect ? `${formatNum(body.weightKg)}kg` : `${formatNum(body.weightKg)}kg (参照)`;
+      const lbmTag = body.calcBasis === 'lbm' ? ` ｜ 除脂肪 ${formatNum(body.lbmKg)}kg基準` : '';
       bodyBalanceHtml = `
         <div class="review-body-balance-box">
-          <div>⚖️ <strong>体重 ${weightLabel}</strong> → 消費目安 <strong>${body.tdee.toLocaleString()}kcal</strong>（基礎代謝 ${body.bmr.toLocaleString()}kcal）</div>
-          <div>エネルギー差: 実摂取 <strong>${formatSigned(consumedDiff, 'kcal')}</strong> ／ メニュー予定 <strong>${formatSigned(planDiff, 'kcal')}</strong> ｜ P目安 ${formatNum(body.p)}g（実摂取差 ${formatSigned(pDiff, 'g')}）</div>
+          <div>⚖️ <strong>体重 ${weightLabel}</strong>${lbmTag} → 消費目安 <strong>${body.tdee.toLocaleString()}kcal</strong>（基礎代謝 ${body.bmr.toLocaleString()}）</div>
+          <div>減量/目標摂取 <strong>${body.targetKcal.toLocaleString()}kcal</strong> (実摂取差 <strong>${formatSigned(targetDiff, 'kcal')}</strong> / TDEE差 ${formatSigned(consumedDiff, 'kcal')}) ｜ P目安 ${formatNum(body.p)}g（差 ${formatSigned(pDiff, 'g')}）</div>
         </div>
       `;
     } else if (weightInfo.isDirect) {
-      bodyBalanceHtml = `<div class="review-body-balance-box">⚖️ 記録体重: <strong>${formatNum(weightInfo.weightKg)}kg</strong>（身体設定を行うと消費kcal差を表示できます）</div>`;
+      bodyBalanceHtml = `<div class="review-body-balance-box">⚖️ 記録体重: <strong>${formatNum(weightInfo.weightKg)}kg</strong>（身体設定またはInBodyを行うと消費kcal差を表示できます）</div>`;
     }
 
     const statusSummaryText = `達成 ${stats.doneCount} ・ 一部 ${stats.partialCount} ・ 未達/未食 ${stats.missedCount + stats.pendingCount}`;
@@ -1612,22 +2119,30 @@
           <button type="button" id="btn-jump-edit-day" class="primary-btn compact-btn">この日を編集</button>
         </div>
 
-        <div class="review-metrics-row">
-          <div>
-            <span class="rm-label">達成率</span>
-            <span class="rm-val">${rate}%</span>
+        <div class="review-metrics-box">
+          <div class="review-metrics-top">
+            <div>
+              <span class="rm-label">達成率</span>
+              <span class="rm-val">${rate}%</span>
+            </div>
+            <div>
+              <span class="rm-label">摂取kcal</span>
+              <span class="rm-val">${stats.consumed.kcal.toLocaleString()} kcal</span>
+            </div>
           </div>
-          <div>
-            <span class="rm-label">摂取kcal</span>
-            <span class="rm-val">${stats.consumed.kcal}</span>
-          </div>
-          <div>
-            <span class="rm-label">P / F</span>
-            <span class="rm-val">${formatNum(stats.consumed.p)} / ${formatNum(stats.consumed.f)}</span>
-          </div>
-          <div>
-            <span class="rm-label">炭水化物 C</span>
-            <span class="rm-val">${formatNum(stats.consumed.c)}g</span>
+          <div class="review-metrics-pfc">
+            <div>
+              <span class="rm-label">たんぱく質 P</span>
+              <span class="rm-val rm-val-p">${formatNum(stats.consumed.p)}g</span>
+            </div>
+            <div>
+              <span class="rm-label">脂質 F</span>
+              <span class="rm-val rm-val-f">${formatNum(stats.consumed.f)}g</span>
+            </div>
+            <div>
+              <span class="rm-label">炭水化物 C</span>
+              <span class="rm-val rm-val-c">${formatNum(stats.consumed.c)}g</span>
+            </div>
           </div>
         </div>
 
@@ -1692,6 +2207,12 @@
             sourceTag = `<span class="item-source-tag">Joyfull</span> `;
           } else if (item.source === 'ringerhut') {
             sourceTag = `<span class="item-source-tag tag-ringerhut">リンガーハット</span> `;
+          } else if (item.source === 'savas') {
+            sourceTag = `<span class="item-source-tag tag-savas">SAVAS</span> `;
+          } else if (item.source === 'vegetable') {
+            sourceTag = `<span class="item-source-tag tag-veg">野菜</span> `;
+          } else if (item.source === 'fruit') {
+            sourceTag = `<span class="item-source-tag tag-fruit">果物</span> `;
           } else if (item.source === 'custom') {
             sourceTag = `<span class="item-source-tag tag-custom">${escapeHtml(item.shopLabel || 'マイ外食')}</span> `;
           }
@@ -1773,18 +2294,24 @@
     const el = document.getElementById('manage-profile-summary');
     if (!el) return;
     const profile = getProfile();
-    if (!profile.isConfigured) {
-      el.innerHTML = '未設定です。「設定を編集」から身長・体重・活動レベルを登録すると、毎日の必要エネルギー量・PFC目安との差が自動表示されます。';
+    const todayYmd = getTodayYmd();
+    const bodyComp = resolveBodyCompForDate(todayYmd)?.entry || null;
+    if (!profile.isConfigured && !bodyComp) {
+      el.innerHTML = '未設定です。「設定を編集」または「📊 InBody記録」から身体データ・体組成を登録すると、除脂肪体重ベースの目標kcal・PFC差が自動表示されます。';
       return;
     }
-    const latestWeight = resolveWeightForDate(getTodayYmd()).weightKg;
-    const body = computeBodyTargets(latestWeight, profile);
+    const latestWeight = resolveWeightForDate(todayYmd).weightKg;
+    const body = computeBodyTargets(latestWeight, profile, bodyComp);
     const sexLabel = profile.sex === 'female' ? '女性' : '男性';
     const act = ACTIVITY_LEVELS.find(a => Number(a.value) === Number(profile.activityFactor));
+    const ibText = bodyComp
+      ? `<div>📊 最新InBody (${formatDisplayDate(bodyComp.date)}): 体脂肪率 <strong>${formatNum(bodyComp.bodyFatPct)}%</strong> / 除脂肪体重 <strong>${formatNum(body.lbmKg)}kg</strong>${bodyComp.skeletalMuscleKg ? ` / 骨格筋 ${formatNum(bodyComp.skeletalMuscleKg)}kg` : ''}</div>`
+      : '';
     el.innerHTML = `
       <div>身長 <strong>${formatNum(profile.heightCm)}cm</strong> ／ 最新参照体重 <strong>${formatNum(latestWeight)}kg</strong> ／ ${profile.age}歳・${sexLabel}</div>
+      ${ibText}
       <div>活動レベル: ${escapeHtml(act ? act.label : `×${profile.activityFactor}`)}</div>
-      <div>基礎代謝 <strong>${body.bmr.toLocaleString()}kcal</strong> → 消費目安 <strong>${body.tdee.toLocaleString()}kcal</strong>（P目安 ${formatNum(body.p)}g / F目安 ${formatNum(body.f)}g / C目安 ${formatNum(body.c)}g）</div>
+      <div>基礎代謝 <strong>${body.bmr.toLocaleString()}kcal</strong> → 消費目安 <strong>${body.tdee.toLocaleString()}kcal</strong> ／ 目標摂取 <strong>${body.targetKcal.toLocaleString()}kcal</strong>（P ${formatNum(body.p)}g / F ${formatNum(body.f)}g / C ${formatNum(body.c)}g）</div>
     `;
   }
 
@@ -1799,6 +2326,10 @@
     document.getElementById('prof-age').value = profile.age;
     document.getElementById('prof-protein-per-kg').value = String(profile.proteinPerKg);
     document.getElementById('prof-fat-percent').value = String(profile.fatPercent);
+    document.getElementById('prof-calorie-delta').value = String(
+      Number.isFinite(Number(profile.dailyCalorieDelta)) ? Number(profile.dailyCalorieDelta) : -500
+    );
+    document.getElementById('prof-use-lbm').checked = profile.useLbmCalc !== false;
 
     const actSelect = document.getElementById('prof-activity');
     actSelect.innerHTML = ACTIVITY_LEVELS.map(
@@ -1825,17 +2356,24 @@
       sex: profileDraftSex,
       activityFactor: Number(document.getElementById('prof-activity').value) || 1.55,
       proteinPerKg: Number(document.getElementById('prof-protein-per-kg').value) || 1.8,
-      fatPercent: Number(document.getElementById('prof-fat-percent').value) || 25
+      fatPercent: Number(document.getElementById('prof-fat-percent').value) || 25,
+      dailyCalorieDelta: Number(document.getElementById('prof-calorie-delta').value) || 0,
+      useLbmCalc: document.getElementById('prof-use-lbm').checked
     };
   }
 
   function updateProfileLivePreview() {
     const draft = readProfileFormValues();
     const previewWeight = state.logs[selectedDate]?.weightKg || draft.baseWeightKg;
-    const body = computeBodyTargets(previewWeight, draft);
+    const bodyComp = resolveBodyCompForDate(selectedDate)?.entry || null;
+    const body = computeBodyTargets(previewWeight, draft, bodyComp);
+    const basisNote = body.calcBasis === 'lbm'
+      ? `除脂肪体重 ${formatNum(body.lbmKg)}kg 基準 (Katch-McArdle)`
+      : `体重 ${formatNum(body.weightKg)}kg 基準 (Mifflin-St Jeor)`;
     document.getElementById('profile-live-preview').innerHTML = `
-      基礎代謝 <strong>${body.bmr.toLocaleString()}</strong>kcal → 消費目安 <strong>${body.tdee.toLocaleString()}</strong>kcal<br>
-      目安PFC (${formatNum(body.weightKg)}kg): P<strong>${formatNum(body.p)}</strong>g / F<strong>${formatNum(body.f)}</strong>g / C<strong>${formatNum(body.c)}</strong>g
+      <div>${escapeHtml(basisNote)}</div>
+      基礎代謝 <strong>${body.bmr.toLocaleString()}</strong>kcal → 消費目安 <strong>${body.tdee.toLocaleString()}</strong>kcal → 目標摂取 <strong>${body.targetKcal.toLocaleString()}</strong>kcal<br>
+      目安PFC: P<strong>${formatNum(body.p)}</strong>g / F<strong>${formatNum(body.f)}</strong>g / C<strong>${formatNum(body.c)}</strong>g
     `;
   }
 
@@ -1851,6 +2389,184 @@
     if (activeTab === 'patterns') renderPatternsView();
     if (activeTab === 'review') renderReviewView();
     showToast('身体設定を保存しました');
+  }
+
+  // --- InBody 体組成記録・履歴モーダル ---
+  function openInbodyModal(prefillDate = null) {
+    const targetDate = prefillDate || selectedDate || getTodayYmd();
+    const direct = state.inbodyByDate?.[targetDate] || null;
+    const latest = direct || getSortedInbodyEntries()[0] || null;
+    const resolvedW = resolveWeightForDate(targetDate).weightKg;
+
+    document.getElementById('inbody-date').value = targetDate;
+    document.getElementById('inbody-weight').value = direct
+      ? direct.weightKg
+      : (state.logs[targetDate]?.weightKg || latest?.weightKg || resolvedW || '');
+    document.getElementById('inbody-fat-pct').value = latest?.bodyFatPct || '';
+    document.getElementById('inbody-fat-mass').value = latest?.bodyFatMassKg || '';
+    document.getElementById('inbody-skeletal-muscle').value = latest?.skeletalMuscleKg || '';
+    document.getElementById('inbody-visceral-fat').value = latest?.visceralFatLevel || '';
+    document.getElementById('inbody-waist').value = latest?.waistCm || '';
+
+    updateInbodyLiveCalc();
+    renderInbodyHistoryList();
+    document.getElementById('inbody-modal-backdrop').hidden = false;
+  }
+
+  function closeInbodyModal() {
+    document.getElementById('inbody-modal-backdrop').hidden = true;
+  }
+
+  function syncInbodyFatFields(changedField) {
+    const w = Number(document.getElementById('inbody-weight').value) || 0;
+    const pctEl = document.getElementById('inbody-fat-pct');
+    const massEl = document.getElementById('inbody-fat-mass');
+    if (w <= 0) return;
+
+    if (changedField === 'pct') {
+      const pct = Number(pctEl.value);
+      if (pct > 0 && pct < 80) {
+        massEl.value = String(round1(w * (pct / 100)));
+      }
+    } else if (changedField === 'mass') {
+      const mass = Number(massEl.value);
+      if (mass > 0 && mass < w) {
+        pctEl.value = String(round1((mass / w) * 100));
+      }
+    }
+  }
+
+  function updateInbodyLiveCalc() {
+    const w = Number(document.getElementById('inbody-weight').value) || 0;
+    const fatPct = Number(document.getElementById('inbody-fat-pct').value) || 0;
+    const fatMass = Number(document.getElementById('inbody-fat-mass').value) || 0;
+    const liveEl = document.getElementById('inbody-live-calc');
+
+    const lbmInfo = computeLbmFromBodyComp(w, {
+      weightKg: w,
+      bodyFatPct: fatPct,
+      bodyFatMassKg: fatMass
+    });
+    if (!lbmInfo || w <= 0) {
+      liveEl.innerHTML = '体重と体脂肪率（または体脂肪量）を入力すると、除脂肪体重 (LBM) と目安PFCを自動計算します。';
+      return;
+    }
+    const profile = getProfile();
+    const previewBody = computeBodyTargets(w, { ...profile, useLbmCalc: true }, {
+      weightKg: w,
+      bodyFatPct: lbmInfo.fatPct,
+      bodyFatMassKg: lbmInfo.fatMassKg
+    });
+    liveEl.innerHTML = `
+      除脂肪体重 (LBM): <strong>${formatNum(lbmInfo.lbmKg)}kg</strong>（体脂肪量 ${formatNum(lbmInfo.fatMassKg)}kg / ${formatNum(lbmInfo.fatPct)}%）<br>
+      Katch-McArdle 基礎代謝 <strong>${previewBody.bmr.toLocaleString()}kcal</strong> → 消費目安 <strong>${previewBody.tdee.toLocaleString()}kcal</strong><br>
+      1日目標摂取 <strong>${previewBody.targetKcal.toLocaleString()}kcal</strong> ｜ LBM基準 P目安 <strong>${formatNum(previewBody.p)}g</strong>
+    `;
+  }
+
+  function renderInbodyHistoryList() {
+    const listEl = document.getElementById('inbody-history-list');
+    const entries = getSortedInbodyEntries();
+    if (entries.length === 0) {
+      listEl.innerHTML = '<div class="muted-text">まだInBody履歴はありません。上のフォームから保存できます。</div>';
+      return;
+    }
+    listEl.innerHTML = entries
+      .map((e, idx) => {
+        const prev = entries[idx + 1] || null;
+        const lbm = computeLbmFromBodyComp(e.weightKg, e);
+        const diffW = prev ? ` (${formatSigned(round1(e.weightKg - prev.weightKg), 'kg')})` : '';
+        return `
+          <div class="inbody-history-card">
+            <div class="inbody-hist-main">
+              <div class="inbody-hist-date">${formatDisplayDate(e.date)} ・ ${formatNum(e.weightKg)}kg${escapeHtml(diffW)}</div>
+              <div>体脂肪 ${formatNum(e.bodyFatPct)}% (${formatNum(e.bodyFatMassKg)}kg)${lbm ? ` / 除脂肪 ${formatNum(lbm.lbmKg)}kg` : ''}${e.skeletalMuscleKg ? ` / 骨格筋 ${formatNum(e.skeletalMuscleKg)}kg` : ''}</div>
+              ${(e.visceralFatLevel || e.waistCm) ? `<div>${e.visceralFatLevel ? `内臓脂肪 ${e.visceralFatLevel}Lv` : ''}${e.visceralFatLevel && e.waistCm ? ' / ' : ''}${e.waistCm ? `腹囲 ${formatNum(e.waistCm)}cm` : ''}</div>` : ''}
+            </div>
+            <div class="inbody-hist-actions">
+              <button type="button" class="custom-edit-mini" data-inbody-edit="${e.date}">編集</button>
+              <button type="button" class="custom-edit-mini" data-inbody-del="${e.date}" style="color:#b91c1c;">削除</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function saveInbodyModal() {
+    const ymd = document.getElementById('inbody-date').value || getTodayYmd();
+    const weightKg = round1(Number(document.getElementById('inbody-weight').value));
+    let bodyFatPct = round1(Number(document.getElementById('inbody-fat-pct').value));
+    let bodyFatMassKg = round1(Number(document.getElementById('inbody-fat-mass').value));
+    const skeletalMuscleKg = round1(Number(document.getElementById('inbody-skeletal-muscle').value));
+    const visceralFatLevel = Math.round(Number(document.getElementById('inbody-visceral-fat').value)) || 0;
+    const waistCm = round1(Number(document.getElementById('inbody-waist').value));
+
+    if (!weightKg || weightKg < 20 || weightKg > 250) {
+      showToast('体重 (kg) を入力してください');
+      document.getElementById('inbody-weight').focus();
+      return;
+    }
+    if (bodyFatPct <= 0 && bodyFatMassKg > 0) {
+      bodyFatPct = round1((bodyFatMassKg / weightKg) * 100);
+    } else if (bodyFatMassKg <= 0 && bodyFatPct > 0) {
+      bodyFatMassKg = round1(weightKg * (bodyFatPct / 100));
+    }
+    if (bodyFatPct <= 0 && bodyFatMassKg <= 0) {
+      showToast('体脂肪率 (%) または 体脂肪量 (kg) を入力してください');
+      document.getElementById('inbody-fat-pct').focus();
+      return;
+    }
+
+    if (!state.inbodyByDate || typeof state.inbodyByDate !== 'object') {
+      state.inbodyByDate = {};
+    }
+    state.inbodyByDate[ymd] = {
+      date: ymd,
+      weightKg,
+      bodyFatPct,
+      bodyFatMassKg,
+      skeletalMuscleKg: skeletalMuscleKg > 0 ? skeletalMuscleKg : 0,
+      visceralFatLevel,
+      waistCm: waistCm > 0 ? waistCm : 0,
+      updatedAt: new Date().toISOString()
+    };
+
+    // その日のログにも体重を反映（身体設定も未設定なら自動で有効化）
+    const log = getOrCreateDayLog(ymd);
+    log.weightKg = weightKg;
+    log.updatedAt = new Date().toISOString();
+    if (!state.profile.isConfigured) {
+      state.profile.isConfigured = true;
+      state.profile.baseWeightKg = weightKg;
+    }
+
+    saveState();
+    renderInbodyHistoryList();
+    renderRecordView();
+    if (activeTab === 'review') renderReviewView();
+    if (activeTab === 'patterns') renderPatternsView();
+    closeInbodyModal();
+    showToast(`${formatDisplayDate(ymd)} のInBody記録を保存しました`);
+  }
+
+  async function deleteInbodyEntry(ymd) {
+    const ok = await askConfirm(
+      'InBody記録を削除しますか？',
+      `${formatDisplayDate(ymd)} の体組成記録を削除します。`,
+      '削除する',
+      true
+    );
+    if (!ok) return;
+    if (state.inbodyByDate && state.inbodyByDate[ymd]) {
+      delete state.inbodyByDate[ymd];
+    }
+    saveState();
+    renderInbodyHistoryList();
+    renderRecordView();
+    if (activeTab === 'review') renderReviewView();
+    if (activeTab === 'patterns') renderPatternsView();
+    showToast('InBody記録を削除しました');
   }
 
   // --- パターン作成・編集モーダル ---
@@ -2065,6 +2781,7 @@
         patterns: parsed.patterns,
         lastUsedPatternId: parsed.lastUsedPatternId || parsed.patterns[0].id,
         profile: { ...cloneDeep(DEFAULT_PROFILE), ...(parsed.profile || {}) },
+        inbodyByDate: parsed.inbodyByDate && typeof parsed.inbodyByDate === 'object' ? parsed.inbodyByDate : {},
         joyfullRecentIds: Array.isArray(parsed.joyfullRecentIds) ? parsed.joyfullRecentIds : [],
         customFoods: Array.isArray(parsed.customFoods) ? parsed.customFoods : [],
         logs: parsed.logs
@@ -2236,24 +2953,21 @@
     document.getElementById('item-sheet-save').addEventListener('click', saveItemSheet);
     document.getElementById('item-sheet-delete').addEventListener('click', deleteEditingExtraItem);
 
-    // 外食メニュー選択シート（ジョイフル・リンガーハット）
-    document.getElementById('btn-open-joyfull').addEventListener('click', () => openJoyfullModal());
+    // 2x2 クイック追加ボタン & 統一追加シート
+    document.querySelectorAll('.quick-add-card[data-picker-mode]').forEach(btn => {
+      btn.addEventListener('click', () => openJoyfullModal(null, btn.dataset.pickerMode));
+    });
     document.getElementById('joyfull-modal-close').addEventListener('click', closeJoyfullModal);
     document.getElementById('joyfull-modal-done').addEventListener('click', closeJoyfullModal);
     document.getElementById('joyfull-modal-backdrop').addEventListener('click', e => {
       if (e.target.id === 'joyfull-modal-backdrop') closeJoyfullModal();
     });
-    document.getElementById('shop-select-tabs').addEventListener('click', e => {
-      const btn = e.target.closest('.shop-tab-btn');
+    document.getElementById('fruit-unit-toggle').addEventListener('click', e => {
+      const btn = e.target.closest('.fruit-unit-btn');
       if (!btn) return;
-      activeShopId = btn.dataset.shop;
-      joyfullCategory = 'all';
-      document.querySelectorAll('#shop-select-tabs .shop-tab-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.shop === activeShopId);
-      });
-      document.getElementById('joyfull-modal-kicker').textContent = getRestaurantConfig(activeShopId).kicker;
-      document.getElementById('custom-shop-toolbar').hidden = activeShopId !== 'custom';
-      renderRestaurantCategoryOptions();
+      fruitUnitMode = btn.dataset.fruitUnit || 'serving';
+      joyfullServings = fruitUnitMode === 'grams' ? 100 : 1;
+      configureAmountChipsForMode();
       renderJoyfullMenuList();
     });
     document.getElementById('joy-servings-chips').addEventListener('click', e => {
@@ -2266,7 +2980,8 @@
     document.getElementById('joy-servings-input').addEventListener('input', e => {
       const raw = e.target.value.trim();
       if (raw === '') return;
-      const num = Math.max(0.1, Math.min(10, Number(raw)));
+      const maxVal = (activePickerMode === 'vegetable' || (activePickerMode === 'fruit' && fruitUnitMode === 'grams')) ? 2000 : 10;
+      const num = Math.max(0.1, Math.min(maxVal, Number(raw)));
       if (!Number.isNaN(num)) {
         joyfullServings = num;
         updateRestaurantServingsUI();
@@ -2301,7 +3016,7 @@
     document.getElementById('joy-menu-list').addEventListener('click', e => {
       const editBtn = e.target.closest('[data-edit-custom-id]');
       if (editBtn) {
-        openCustomFoodModal(editBtn.dataset.editCustomId);
+        openCustomFoodModal(editBtn.dataset.editCustomId, activePickerMode);
         return;
       }
       const addBtn = e.target.closest('.joy-add-btn');
@@ -2310,8 +3025,9 @@
       }
     });
 
-    // マイ外食登録モーダル
-    document.getElementById('btn-add-custom-food').addEventListener('click', () => openCustomFoodModal());
+    // マイ外食・自由食材登録モーダル
+    document.getElementById('btn-add-custom-food').addEventListener('click', () => openCustomFoodModal(null, 'restaurant'));
+    document.getElementById('btn-add-produce-custom').addEventListener('click', () => openCustomFoodModal(null, activePickerMode));
     document.getElementById('custom-food-modal-close').addEventListener('click', closeCustomFoodModal);
     document.getElementById('cf-cancel-btn').addEventListener('click', closeCustomFoodModal);
     document.getElementById('custom-food-modal-backdrop').addEventListener('click', e => {
@@ -2556,6 +3272,8 @@
     document.getElementById('summary-balance-bar').addEventListener('click', openProfileModal);
     document.getElementById('btn-open-profile-from-weight').addEventListener('click', openProfileModal);
     document.getElementById('btn-open-profile-from-manage').addEventListener('click', openProfileModal);
+    document.getElementById('btn-open-inbody-from-weight').addEventListener('click', () => openInbodyModal(selectedDate));
+    document.getElementById('btn-open-inbody-from-manage').addEventListener('click', () => openInbodyModal(getTodayYmd()));
     document.getElementById('body-gap-panel').addEventListener('click', e => {
       if (e.target.closest('[data-action="open-profile"]')) {
         openProfileModal();
@@ -2576,10 +3294,40 @@
       updateProfileSexUI();
       updateProfileLivePreview();
     });
-    ['prof-height', 'prof-base-weight', 'prof-age', 'prof-activity', 'prof-protein-per-kg', 'prof-fat-percent'].forEach(id => {
+    ['prof-height', 'prof-base-weight', 'prof-age', 'prof-activity', 'prof-protein-per-kg', 'prof-fat-percent', 'prof-calorie-delta', 'prof-use-lbm'].forEach(id => {
       const el = document.getElementById(id);
       el.addEventListener('input', updateProfileLivePreview);
       el.addEventListener('change', updateProfileLivePreview);
+    });
+
+    // InBodyモーダル
+    document.getElementById('inbody-modal-close').addEventListener('click', closeInbodyModal);
+    document.getElementById('inbody-modal-cancel').addEventListener('click', closeInbodyModal);
+    document.getElementById('inbody-modal-save').addEventListener('click', saveInbodyModal);
+    document.getElementById('inbody-modal-backdrop').addEventListener('click', e => {
+      if (e.target.id === 'inbody-modal-backdrop') closeInbodyModal();
+    });
+    document.getElementById('inbody-fat-pct').addEventListener('input', () => {
+      syncInbodyFatFields('pct');
+      updateInbodyLiveCalc();
+    });
+    document.getElementById('inbody-fat-mass').addEventListener('input', () => {
+      syncInbodyFatFields('mass');
+      updateInbodyLiveCalc();
+    });
+    ['inbody-weight', 'inbody-skeletal-muscle', 'inbody-visceral-fat', 'inbody-waist'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateInbodyLiveCalc);
+    });
+    document.getElementById('inbody-history-list').addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-inbody-edit]');
+      if (editBtn) {
+        openInbodyModal(editBtn.dataset.inbodyEdit);
+        return;
+      }
+      const delBtn = e.target.closest('[data-inbody-del]');
+      if (delBtn) {
+        deleteInbodyEntry(delBtn.dataset.inbodyDel);
+      }
     });
   }
 

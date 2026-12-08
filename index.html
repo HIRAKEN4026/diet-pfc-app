@@ -91,23 +91,49 @@
           <div id="pattern-chips" class="pattern-chips" role="radiogroup" aria-label="食事パターンのクイック選択"></div>
         </section>
 
-        <!-- 外食メニュー追加バー -->
-        <button type="button" id="btn-open-joyfull" class="joyfull-launch-btn">
-          <span class="joyfull-launch-left">
-            <span class="joyfull-badge-pill">外食</span>
-            <span>ジョイフル・リンガー・マイ外食</span>
-          </span>
-          <span class="joyfull-launch-arrow">＋ 選ぶ</span>
-        </button>
+        <!-- クイック追加 4枠（2×2グリッド） -->
+        <section class="quick-add-grid" aria-label="メニュー・食材を追加">
+          <button type="button" class="quick-add-card qa-restaurant" data-picker-mode="restaurant">
+            <span class="qa-icon" aria-hidden="true">🍽️</span>
+            <span class="qa-text">
+              <span class="qa-title">外食</span>
+              <span class="qa-sub">検索で一括ヒット</span>
+            </span>
+          </button>
+          <button type="button" class="quick-add-card qa-savas" data-picker-mode="savas">
+            <span class="qa-icon" aria-hidden="true">🧃</span>
+            <span class="qa-text">
+              <span class="qa-title">ザバス</span>
+              <span class="qa-sub">選択して追加</span>
+            </span>
+          </button>
+          <button type="button" class="quick-add-card qa-veg" data-picker-mode="vegetable">
+            <span class="qa-icon" aria-hidden="true">🥦</span>
+            <span class="qa-text">
+              <span class="qa-title">野菜</span>
+              <span class="qa-sub">g指定・自由入力</span>
+            </span>
+          </button>
+          <button type="button" class="quick-add-card qa-fruit" data-picker-mode="fruit">
+            <span class="qa-icon" aria-hidden="true">🍎</span>
+            <span class="qa-text">
+              <span class="qa-title">果物</span>
+              <span class="qa-sub">1食分・g指定</span>
+            </span>
+          </button>
+        </section>
 
         <!-- 時間帯ごとのチェックリスト -->
         <div id="meal-sections-container" class="meal-sections"></div>
 
-        <!-- 今日の体重＆必要エネルギー差カード -->
-        <section class="card weight-balance-card" id="weight-balance-card" aria-label="今日の実測体重と必要量との差">
+        <!-- 今日の体重＆InBody・必要エネルギー差カード -->
+        <section class="card weight-balance-card" id="weight-balance-card" aria-label="今日の実測体重・InBodyと必要量との差">
           <div class="card-header-row">
-            <span class="card-title">⚖️ 今日の実測体重・必要量との差</span>
-            <button type="button" id="btn-open-profile-from-weight" class="inline-link-btn">⚙️ 身体設定</button>
+            <span class="card-title">⚖️ 体重・InBody・必要量差</span>
+            <div class="card-header-btns">
+              <button type="button" id="btn-open-inbody-from-weight" class="inline-link-btn inbody-link-btn">📊 InBody</button>
+              <button type="button" id="btn-open-profile-from-weight" class="inline-link-btn">⚙️ 身体設定</button>
+            </div>
           </div>
           <div class="weight-input-row">
             <button type="button" id="btn-weight-minus" class="weight-step-btn" aria-label="体重を0.1kg減らす">−0.1</button>
@@ -121,6 +147,7 @@
             <div id="weight-ref-hint" class="weight-ref-hint"></div>
             <button type="button" id="btn-weight-clear" class="weight-clear-btn" hidden>クリア</button>
           </div>
+          <div id="inbody-active-banner" class="inbody-active-banner" hidden></div>
           <div id="body-gap-panel" class="body-gap-panel"></div>
         </section>
 
@@ -190,11 +217,14 @@
       <div class="view-body">
         <div id="patterns-list" class="patterns-list"></div>
 
-        <!-- 身体データ・必要量設定カード -->
+        <!-- 身体データ・InBody設定カード -->
         <section class="card profile-summary-card" aria-label="身体設定">
           <div class="card-header-row">
-            <h2 class="card-title">⚖️ 身体データ・必要量設定</h2>
-            <button type="button" id="btn-open-profile-from-manage" class="secondary-btn compact-btn">設定を編集</button>
+            <h2 class="card-title">⚖️ 身体データ・InBody・必要量設定</h2>
+            <div class="card-header-btns">
+              <button type="button" id="btn-open-inbody-from-manage" class="secondary-btn compact-btn">📊 InBody記録</button>
+              <button type="button" id="btn-open-profile-from-manage" class="secondary-btn compact-btn">設定を編集</button>
+            </div>
           </div>
           <div id="manage-profile-summary" class="manage-profile-summary"></div>
         </section>
@@ -388,7 +418,7 @@
 
         <div class="profile-grid-2">
           <div class="field-group">
-            <label for="prof-protein-per-kg" class="field-label">P目安 (体重1kgあたり)</label>
+            <label for="prof-protein-per-kg" class="field-label">P目安 (体重/LBM 1kg比)</label>
             <select id="prof-protein-per-kg" class="pattern-native-select">
               <option value="1.4">1.4 g/kg (標準)</option>
               <option value="1.6">1.6 g/kg (運動)</option>
@@ -398,7 +428,7 @@
             </select>
           </div>
           <div class="field-group">
-            <label for="prof-fat-percent" class="field-label">F目安 (消費kcal比)</label>
+            <label for="prof-fat-percent" class="field-label">F目安 (目標kcal比)</label>
             <select id="prof-fat-percent" class="pattern-native-select">
               <option value="20">20% (低脂質)</option>
               <option value="25">25% (標準)</option>
@@ -406,6 +436,22 @@
             </select>
           </div>
         </div>
+
+        <div class="field-group">
+          <label for="prof-calorie-delta" class="field-label">1日の目標カロリー調整（消費目安 TDEE との差）</label>
+          <select id="prof-calorie-delta" class="pattern-native-select">
+            <option value="-700">-700 kcal / 日（ハイペース減量）</option>
+            <option value="-500">-500 kcal / 日（標準減量・おすすめ）</option>
+            <option value="-300">-300 kcal / 日（緩やか減量）</option>
+            <option value="0">±0 kcal / 日（体重維持）</option>
+            <option value="300">+300 kcal / 日（筋肉増量）</option>
+          </select>
+        </div>
+
+        <label class="checkbox-toggle-row" for="prof-use-lbm">
+          <input type="checkbox" id="prof-use-lbm" checked>
+          <span>InBody体脂肪データがある日は除脂肪体重 (LBM) ベースで基礎代謝・P目安を計算する</span>
+        </label>
 
         <div id="profile-live-preview" class="editor-totals-bar"></div>
       </div>
@@ -416,30 +462,26 @@
     </div>
   </div>
 
-  <!-- ボトムシート: 外食メニュー選択（ジョイフル・リンガーハット） -->
+  <!-- ボトムシート: 外食・ザバス・野菜・果物 選択 -->
   <div id="joyfull-modal-backdrop" class="sheet-backdrop" hidden>
     <div class="bottom-sheet tall-sheet" role="dialog" aria-modal="true" aria-labelledby="joyfull-modal-title">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
         <div>
-          <span id="joyfull-modal-kicker" class="sheet-kicker">公式栄養成分（2026年12月版）</span>
+          <span id="joyfull-modal-kicker" class="sheet-kicker">全店舗一括検索</span>
           <h2 id="joyfull-modal-title" class="sheet-title">🍽️ 外食メニューから追加</h2>
         </div>
         <button type="button" id="joyfull-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
       </div>
 
       <div class="joy-controls">
-        <div class="shop-switch-tabs" id="shop-select-tabs" role="tablist" aria-label="お店を選択">
-          <button type="button" class="shop-tab-btn active" data-shop="joyfull">🟡 ジョイフル</button>
-          <button type="button" class="shop-tab-btn" data-shop="ringerhut">🔴 リンガー</button>
-          <button type="button" class="shop-tab-btn" data-shop="custom">⭐ マイ外食</button>
+        <div id="custom-shop-toolbar" class="restaurant-quick-bar">
+          <a href="https://kalori.jp/ja/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔍 Kaloriで検索</a>
+          <button type="button" id="btn-add-custom-food" class="secondary-btn compact-btn">＋ マイ外食登録</button>
         </div>
 
-        <div id="custom-shop-toolbar" class="custom-shop-toolbar" hidden>
-          <div class="kalori-links-row">
-            <a href="https://kalori.jp/ja/" target="_blank" rel="noopener noreferrer" class="kalori-link-btn">🔍 Kalori（カロリ）で全店舗・メニューを検索</a>
-          </div>
-          <button type="button" id="btn-add-custom-food" class="primary-btn compact-btn full-btn">＋ 調べたメニューを登録する</button>
+        <div id="produce-custom-toolbar" class="produce-quick-bar" hidden>
+          <button type="button" id="btn-add-produce-custom" class="secondary-btn compact-btn full-btn">＋ 表にない食材の栄養素を自由入力して追加</button>
         </div>
 
         <div class="joy-slot-tabs" id="joy-slot-tabs" role="radiogroup" aria-label="追加先の時間帯">
@@ -450,24 +492,28 @@
         </div>
 
         <div class="joy-servings-bar">
-          <span class="joy-servings-label">分量</span>
+          <span id="joy-servings-label" class="joy-servings-label">分量</span>
+          <div id="fruit-unit-toggle" class="fruit-unit-toggle" hidden>
+            <button type="button" class="fruit-unit-btn active" data-fruit-unit="serving">食分</button>
+            <button type="button" class="fruit-unit-btn" data-fruit-unit="grams">g</button>
+          </div>
           <div class="joy-servings-chips" id="joy-servings-chips">
             <button type="button" class="joy-srv-chip" data-srv="0.5">0.5</button>
             <button type="button" class="joy-srv-chip active" data-srv="1">1</button>
             <button type="button" class="joy-srv-chip" data-srv="1.5">1.5</button>
           </div>
           <div class="joy-srv-input-wrap">
-            <input type="number" id="joy-servings-input" class="joy-srv-input" step="0.1" min="0.1" max="10" value="1" inputmode="decimal" aria-label="何人前か入力">
-            <span>人前</span>
+            <input type="number" id="joy-servings-input" class="joy-srv-input" step="0.1" min="0.1" max="2000" value="1" inputmode="decimal" aria-label="量や人数分を入力">
+            <span id="joy-servings-unit">人前</span>
           </div>
         </div>
 
-        <div class="joy-filter-row">
-          <select id="joy-category-select" class="joy-category-select" aria-label="カテゴリで絞り込み"></select>
+        <div class="joy-filter-row" id="joy-filter-row">
+          <select id="joy-category-select" class="joy-category-select" aria-label="絞り込み"></select>
         </div>
 
         <div class="joy-search-wrap">
-          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名・店名で検索（例：ちゃんぽん・さけ・資さん）" autocomplete="off">
+          <input type="search" id="joy-search-input" class="joy-search-input" placeholder="メニュー名・店名で一括検索（例：ちゃんぽん・唐揚げ・資さん）" autocomplete="off">
           <button type="button" id="joy-search-clear" class="joy-search-clear" hidden aria-label="検索をクリア">✕</button>
         </div>
         <div id="joy-result-count" class="joy-result-count"></div>
@@ -477,6 +523,63 @@
 
       <div class="sheet-footer">
         <button type="button" id="joyfull-modal-done" class="primary-btn full-btn">完了（記録画面へ戻る）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムシート: InBody 体組成記録・履歴 -->
+  <div id="inbody-modal-backdrop" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet tall-sheet" role="dialog" aria-modal="true" aria-labelledby="inbody-modal-title">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <span class="sheet-kicker">前回値を初期セット・変わった項目だけ直せます</span>
+          <h2 id="inbody-modal-title" class="sheet-title">📊 InBody 体組成記録・履歴</h2>
+        </div>
+        <button type="button" id="inbody-modal-close" class="icon-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="profile-grid-2">
+          <div class="field-group">
+            <label for="inbody-date" class="field-label">測定日</label>
+            <input type="date" id="inbody-date" class="text-input">
+          </div>
+          <div class="field-group">
+            <label for="inbody-weight" class="field-label">体重 (kg)</label>
+            <input type="number" id="inbody-weight" class="text-input" step="0.1" min="25" max="250" inputmode="decimal" placeholder="98.3">
+          </div>
+          <div class="field-group">
+            <label for="inbody-fat-pct" class="field-label">体脂肪率 (%)</label>
+            <input type="number" id="inbody-fat-pct" class="text-input" step="0.1" min="3" max="70" inputmode="decimal" placeholder="37.2">
+          </div>
+          <div class="field-group">
+            <label for="inbody-fat-mass" class="field-label">体脂肪量 (kg)</label>
+            <input type="number" id="inbody-fat-mass" class="text-input" step="0.1" min="1" max="150" inputmode="decimal" placeholder="36.6">
+          </div>
+          <div class="field-group">
+            <label for="inbody-skeletal-muscle" class="field-label">骨格筋量 (kg)</label>
+            <input type="number" id="inbody-skeletal-muscle" class="text-input" step="0.1" min="5" max="100" inputmode="decimal" placeholder="35.2">
+          </div>
+          <div class="field-group">
+            <label for="inbody-visceral-fat" class="field-label">内臓脂肪レベル (Lv)</label>
+            <input type="number" id="inbody-visceral-fat" class="text-input" step="1" min="1" max="30" inputmode="numeric" placeholder="15">
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="inbody-waist" class="field-label">腹囲 (cm・任意)</label>
+          <input type="number" id="inbody-waist" class="text-input" step="0.1" min="40" max="200" inputmode="decimal" placeholder="110.2">
+        </div>
+
+        <div id="inbody-live-calc" class="editor-totals-bar"></div>
+
+        <div class="field-group" style="margin-top:4px;">
+          <span class="field-label">過去の測定履歴</span>
+          <div id="inbody-history-list" class="inbody-history-list"></div>
+        </div>
+      </div>
+      <div class="sheet-footer dual-footer">
+        <button type="button" id="inbody-modal-cancel" class="secondary-btn">閉じる</button>
+        <button type="button" id="inbody-modal-save" class="primary-btn">この測定を保存</button>
       </div>
     </div>
   </div>
@@ -503,7 +606,7 @@
           <input type="text" id="cf-name" class="text-input" placeholder="例：肉ごぼ天うどん（5本）">
         </div>
         <div class="field-group">
-          <span class="field-label">1人前あたりの栄養成分</span>
+          <span class="field-label">1食分 / 入力分あたりの栄養成分</span>
           <div class="editor-macros-row">
             <div class="macro-input-wrap">
               <label for="cf-kcal">kcal</label>
@@ -523,6 +626,10 @@
             </div>
           </div>
         </div>
+        <label class="checkbox-toggle-row" for="cf-add-today">
+          <input type="checkbox" id="cf-add-today">
+          <span>保存と同時にこの日の食事にも追加する</span>
+        </label>
       </div>
       <div class="sheet-footer" id="cf-sheet-footer">
         <button type="button" id="cf-delete-btn" class="danger-outline-btn full-btn" hidden>このメニューを削除</button>
@@ -549,6 +656,7 @@
   <script src="data.js"></script>
   <script src="joyfull-data.js"></script>
   <script src="ringerhut-data.js"></script>
+  <script src="foods-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

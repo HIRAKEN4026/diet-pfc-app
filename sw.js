@@ -1,10 +1,11 @@
-const CACHE_NAME = 'meal-tracker-cache-v11';
+const CACHE_NAME = 'meal-tracker-cache-v12';
 const ASSETS = [
   './',
   './styles.css',
   './data.js',
   './joyfull-data.js',
   './ringerhut-data.js',
+  './foods-data.js',
   './app.js',
   './manifest.json',
   './icon-192.png',

@@ -834,15 +834,29 @@ button {
   margin-top: 2px;
 }
 
-.review-metrics-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+.review-metrics-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   background: var(--surface-sub);
-  padding: 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.review-metrics-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.review-metrics-pfc {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .rm-label {
@@ -853,10 +867,14 @@ button {
 
 .rm-val {
   display: block;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--text);
 }
+
+.rm-val-p { color: #0284c7; }
+.rm-val-f { color: #d97706; }
+.rm-val-c { color: #059669; }
 
 .review-filter-bar {
   display: flex;
@@ -2384,4 +2402,235 @@ button {
   background: #fee2e2;
   color: #991b1b;
   border-color: #fca5a5;
+}
+
+.item-source-tag.tag-savas {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+
+.item-source-tag.tag-veg {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.item-source-tag.tag-fruit {
+  background: #ffedd5;
+  color: #9a3412;
+  border-color: #fdba74;
+}
+
+/* 2x2 クイック追加グリッド */
+.quick-add-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick-add-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.quick-add-card:active {
+  transform: scale(0.985);
+}
+
+.quick-add-card.qa-restaurant { border-color: #fcd34d; }
+.quick-add-card.qa-savas { border-color: #c4b5fd; }
+.quick-add-card.qa-veg { border-color: #86efac; }
+.quick-add-card.qa-fruit { border-color: #fdba74; }
+
+.qa-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+  background: var(--surface-sub);
+}
+
+.qa-restaurant .qa-icon { background: #fef3c7; }
+.qa-savas .qa-icon { background: #ede9fe; }
+.qa-veg .qa-icon { background: #dcfce7; }
+.qa-fruit .qa-icon { background: #ffedd5; }
+
+.qa-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.qa-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.qa-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 外食・食材ツールバー・単位トグル */
+.restaurant-quick-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.produce-quick-bar {
+  display: flex;
+}
+
+.fruit-unit-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sub);
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.fruit-unit-btn {
+  min-height: 34px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-sub);
+}
+
+.fruit-unit-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+/* InBody・身体設定UI */
+.card-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.inbody-link-btn {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+}
+
+.inbody-active-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #166534;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-advice-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #0c4a6e;
+}
+
+.checkbox-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sub);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.checkbox-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.inbody-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.inbody-history-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sub);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbody-hist-main {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.inbody-hist-date {
+  font-weight: 800;
+  color: var(--text);
+}
+
+.inbody-hist-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.inbody-snapshot-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
 }
