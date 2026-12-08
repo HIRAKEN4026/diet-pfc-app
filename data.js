@@ -1,4 +1,4 @@
-// 初期搭載する食事パターン（全4パターン）と定数定義
+// 初期搭載する食事パターン（全6パターン A〜F）と定数定義
 window.MEAL_APP_CONSTANTS = {
   STORAGE_KEY: 'meal_pattern_tracker_v1',
   MEAL_SLOTS: [
@@ -43,7 +43,7 @@ window.MEAL_APP_CONSTANTS = {
 window.DEFAULT_PATTERNS = [
   {
     id: 'pattern-ume-shiso',
-    name: '前半・和風梅しそ',
+    name: 'A: 前半・和風梅しそ',
     description: '約1,480kcal / P:94g / F:20g / C:229g',
     isDefault: true,
     items: [
@@ -64,7 +64,7 @@ window.DEFAULT_PATTERNS = [
   },
   {
     id: 'pattern-spicy',
-    name: '前半・スパイシー系',
+    name: 'B: 前半・スパイシー系',
     description: '約1,480kcal / P:94g / F:20g / C:229g',
     isDefault: true,
     items: [
@@ -83,7 +83,7 @@ window.DEFAULT_PATTERNS = [
   },
   {
     id: 'pattern-soup-zosui',
-    name: '前半・温活スープ＆雑炊系',
+    name: 'C: 前半・温活スープ＆雑炊系',
     description: '約1,480kcal / P:94g / F:20g / C:229g',
     isDefault: true,
     items: [
@@ -101,7 +101,7 @@ window.DEFAULT_PATTERNS = [
   },
   {
     id: 'pattern-maintenance-1800',
-    name: '後半・代謝維持1,800kcal',
+    name: 'D: 後半・代謝維持（日替わり1,800kcal）',
     description: '約1,800kcal / P:120g / F:40g / C:230g',
     isDefault: true,
     items: [
@@ -122,6 +122,57 @@ window.DEFAULT_PATTERNS = [
       { id: 'p4-d2', slot: 'dinner', name: 'サラダチキン1.5〜2P（または塩麹漬け鶏むね肉150〜200g）', kcal: 215, p: 34.0, f: 5.5, c: 1.0 },
       { id: 'p4-d3', slot: 'dinner', name: 'レタス1/2玉', kcal: 18, p: 0.9, f: 0.2, c: 2.8 },
       { id: 'p4-d4', slot: 'dinner', name: '具だくさん味噌汁（わかめ・きのこ・豆腐）', kcal: 59, p: 2.7, f: 3.8, c: 1.9 }
+    ]
+  },
+  {
+    id: 'pattern-maintenance-e',
+    name: 'E: 後半・代謝維持（鮭＆納豆・和食）',
+    description: '約1,800kcal / P:120g / F:40g / C:230g',
+    isDefault: true,
+    items: [
+      // 朝 (565 kcal, P:26.0, F:16.0, C:79.0)
+      { id: 'p5-m1', slot: 'morning', name: 'ご飯200g', kcal: 312, p: 5.0, f: 0.6, c: 73.0 },
+      { id: 'p5-m2', slot: 'morning', name: 'ゆで卵2個', kcal: 148, p: 12.5, f: 10.3, c: 0.4 },
+      { id: 'p5-m3', slot: 'morning', name: '納豆1パック', kcal: 96, p: 8.0, f: 5.0, c: 3.6 },
+      { id: 'p5-m4', slot: 'morning', name: 'レタス1/4玉', kcal: 9, p: 0.5, f: 0.1, c: 2.0 },
+      { id: 'p5-m5', slot: 'morning', name: 'マルチビタミン＆ミネラル', kcal: 0, p: 0.0, f: 0.0, c: 0.0 },
+      // 昼 (537 kcal, P:31.2, F:12.2, C:78.3)
+      { id: 'p5-l1', slot: 'lunch', name: 'ご飯200g', kcal: 312, p: 5.0, f: 0.6, c: 73.0 },
+      { id: 'p5-l2', slot: 'lunch', name: '焼き鮭1切れ（約100g）', kcal: 195, p: 22.3, f: 11.2, c: 0.1 },
+      { id: 'p5-l3', slot: 'lunch', name: 'ブロッコリー100g', kcal: 30, p: 3.9, f: 0.4, c: 5.2 },
+      // 間食 / 運動前 (149 kcal, P:20.8, F:0.3, C:17.0)
+      { id: 'p5-s1', slot: 'snack', name: 'ザバス MILK PROTEIN 脂肪0 200ml', kcal: 107, p: 20.0, f: 0.0, c: 6.9 },
+      { id: 'p5-s2', slot: 'snack', name: 'キウイ1個（またはみかん1個）', kcal: 42, p: 0.8, f: 0.3, c: 10.1 },
+      // 夕 (540 kcal, P:42.8, F:10.8, C:62.5)
+      { id: 'p5-d1', slot: 'dinner', name: 'ご飯150g', kcal: 234, p: 3.8, f: 0.5, c: 54.8 },
+      { id: 'p5-d2', slot: 'dinner', name: 'サラダチキン1.4P（または鶏むね150g）', kcal: 147, p: 30.0, f: 1.6, c: 0.8 },
+      { id: 'p5-d3', slot: 'dinner', name: '冷奴1パック（150g・ごま油少し＆ポン酢）', kcal: 110, p: 7.5, f: 8.2, c: 2.5 },
+      { id: 'p5-d4', slot: 'dinner', name: 'わかめとえのきの味噌汁', kcal: 49, p: 1.5, f: 0.5, c: 4.4 }
+    ]
+  },
+  {
+    id: 'pattern-maintenance-f',
+    name: 'F: 後半・代謝維持（豚ヒレ＆アボカド・洋風）',
+    description: '約1,800kcal / P:120g / F:40g / C:230g',
+    isDefault: true,
+    items: [
+      // 朝 (619 kcal, P:28.3, F:21.5, C:78.7)
+      { id: 'p6-m1', slot: 'morning', name: 'ご飯200g', kcal: 312, p: 5.0, f: 0.6, c: 73.0 },
+      { id: 'p6-m2', slot: 'morning', name: '目玉焼き2個（オイル少し）', kcal: 168, p: 12.5, f: 12.5, c: 0.4 },
+      { id: 'p6-m3', slot: 'morning', name: 'ロースハム4枚（約60g）', kcal: 118, p: 9.9, f: 8.3, c: 0.8 },
+      { id: 'p6-m4', slot: 'morning', name: 'レタス・ミニトマト4個', kcal: 21, p: 0.9, f: 0.1, c: 4.5 },
+      { id: 'p6-m5', slot: 'morning', name: 'マルチビタミン＆ミネラル', kcal: 0, p: 0.0, f: 0.0, c: 0.0 },
+      // 昼 (528 kcal, P:38.2, F:6.0, C:78.5)
+      { id: 'p6-l1', slot: 'lunch', name: 'ご飯200g', kcal: 312, p: 5.0, f: 0.6, c: 73.0 },
+      { id: 'p6-l2', slot: 'lunch', name: '豚ヒレ130gソテー（または鶏もも皮なし）', kcal: 191, p: 30.6, f: 5.1, c: 0.3 },
+      { id: 'p6-l3', slot: 'lunch', name: '蒸しブロッコリー＆キャベツ', kcal: 25, p: 2.6, f: 0.3, c: 5.2 },
+      // 間食 / 運動前 (140 kcal, P:20.0, F:0.0, C:15.4)
+      { id: 'p6-s1', slot: 'snack', name: 'ザバス のむヨーグルト脂肪0（250g）', kcal: 140, p: 20.0, f: 0.0, c: 15.4 },
+      // 夕 (519 kcal, P:38.9, F:12.6, C:64.2)
+      { id: 'p6-d1', slot: 'dinner', name: 'ご飯140g', kcal: 218, p: 3.5, f: 0.4, c: 51.1 },
+      { id: 'p6-d2', slot: 'dinner', name: 'ハーブ/タンドリーサラダチキン1.5P', kcal: 161, p: 32.5, f: 1.6, c: 1.2 },
+      { id: 'p6-d3', slot: 'dinner', name: 'アボカド1/2個＆レタスサラダ', kcal: 118, p: 1.9, f: 10.4, c: 7.9 },
+      { id: 'p6-d4', slot: 'dinner', name: '玉ねぎとわかめのコンソメスープ', kcal: 22, p: 1.0, f: 0.2, c: 4.0 }
     ]
   }
 ];

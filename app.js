@@ -103,6 +103,7 @@
   function createInitialState() {
     return {
       version: 1,
+      migratedPatternsAF: true,
       patterns: cloneDeep(window.DEFAULT_PATTERNS),
       lastUsedPatternId: window.DEFAULT_PATTERNS[0].id,
       profile: cloneDeep(DEFAULT_PROFILE),
@@ -127,6 +128,28 @@
       }
       if (parsed.patterns.length === 0) {
         parsed.patterns = cloneDeep(window.DEFAULT_PATTERNS);
+      }
+      if (!parsed.migratedPatternsAF) {
+        const defaultNameById = new Map(window.DEFAULT_PATTERNS.map(d => [d.id, d.name]));
+        const legacyNames = {
+          'pattern-ume-shiso': '前半・和風梅しそ',
+          'pattern-spicy': '前半・スパイシー系',
+          'pattern-soup-zosui': '前半・温活スープ＆雑炊系',
+          'pattern-maintenance-1800': '後半・代謝維持1,800kcal'
+        };
+        parsed.patterns.forEach(p => {
+          if (legacyNames[p.id] && p.name === legacyNames[p.id] && defaultNameById.has(p.id)) {
+            p.name = defaultNameById.get(p.id);
+          }
+        });
+        ['pattern-maintenance-e', 'pattern-maintenance-f'].forEach(defId => {
+          if (!parsed.patterns.some(p => p.id === defId)) {
+            const defObj = window.DEFAULT_PATTERNS.find(d => d.id === defId);
+            if (defObj) parsed.patterns.push(cloneDeep(defObj));
+          }
+        });
+        parsed.migratedPatternsAF = true;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       }
       if (!parsed.lastUsedPatternId || !parsed.patterns.some(p => p.id === parsed.lastUsedPatternId)) {
         parsed.lastUsedPatternId = parsed.patterns[0].id;
@@ -684,9 +707,11 @@
 
     const chipsEl = document.getElementById('pattern-chips');
     chipsEl.innerHTML = state.patterns
-      .map(p => {
+      .map((p, idx) => {
         const active = p.id === stats.pattern.id;
-        return `<button type="button" class="pattern-chip ${active ? 'active' : ''}" data-pattern-id="${escapeHtml(p.id)}" role="radio" aria-checked="${active}">${escapeHtml(p.name)}</button>`;
+        const match = String(p.name || '').match(/^([A-Za-z0-9]+)\s*[:：]/);
+        const shortLabel = match ? match[1] : String.fromCharCode(65 + idx);
+        return `<button type="button" class="pattern-chip ${active ? 'active' : ''}" data-pattern-id="${escapeHtml(p.id)}" role="radio" aria-checked="${active}" aria-label="${escapeHtml(p.name)}" title="${escapeHtml(p.name)}">${escapeHtml(shortLabel)}</button>`;
       })
       .join('');
 
@@ -1806,13 +1831,15 @@
     const avgKcal = kcalDaysWithIntake.length > 0
       ? Math.round(kcalDaysWithIntake.reduce((a, b) => a + b.consumedKcal, 0) / kcalDaysWithIntake.length)
       : 0;
-    const avgTdee = profile.isConfigured
+    const avgTdee = (profile.isConfigured || series.some(s => s.tdee))
       ? Math.round(series.reduce((a, b) => a + (b.tdee || 0), 0) / series.length)
       : null;
 
-    let kcalBadgeText = avgKcal > 0 ? `平均摂取 ${avgKcal.toLocaleString()}kcal` : '記録なし';
-    if (avgKcal > 0 && avgTdee) {
-      kcalBadgeText = `平均 ${avgKcal.toLocaleString()} / 消費 ${avgTdee.toLocaleString()}kcal (${formatSigned(avgKcal - avgTdee)})`;
+    let kcalBadgeHtml = avgKcal > 0 ? `平均 ${avgKcal.toLocaleString()}kcal` : '記録なし';
+    if (avgTdee) {
+      kcalBadgeHtml = avgKcal > 0
+        ? `平均 ${avgKcal.toLocaleString()}kcal<br>消費 ${avgTdee.toLocaleString()}kcal`
+        : `記録なし<br>消費 ${avgTdee.toLocaleString()}kcal`;
     }
 
     const maxKcalVal = Math.max(
@@ -1997,8 +2024,8 @@
       </div>
       <div class="chart-block">
         <div class="chart-head-row">
-          <span class="chart-title">摂取kcal 推移（棒タップで日選択）</span>
-          <span class="chart-stat-badge">${escapeHtml(kcalBadgeText)}</span>
+          <span class="chart-title">摂取kcal 推移</span>
+          <span class="chart-stat-badge">${kcalBadgeHtml}</span>
         </div>
         ${kcalChartContent}
       </div>
@@ -2799,8 +2826,8 @@
 
   async function restoreDefaultPatterns() {
     const ok = await askConfirm(
-      '初期4パターンを再追加・復元しますか？',
-      '初期搭載の4パターン（和風梅しそ・スパイシー・温活スープ＆雑炊・代謝維持1,800kcal）を初期状態に戻します。自分で新規作成したパターンや日々の記録は消えません。',
+      '初期6パターン(A〜F)を再追加・復元しますか？',
+      '初期搭載の6パターン（A〜C: 前半1,480kcal / D〜F: 後半・代謝維持1,800kcal）を初期状態に戻します。自分で新規作成したパターンや日々の記録は消えません。',
       '復元する'
     );
     if (!ok) return;
@@ -2811,7 +2838,7 @@
     state.patterns = [...defaults, ...customPatterns];
     saveState();
     renderPatternsView();
-    showToast('初期4パターンを復元しました');
+    showToast('初期6パターン(A〜F)を復元しました');
   }
 
   // --- イベントバインド ---

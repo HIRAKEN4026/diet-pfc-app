@@ -289,28 +289,29 @@ button {
 
 .pfc-head {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   font-size: 11px;
-  gap: 2px;
+  gap: 1px;
 }
 
 .pfc-name {
   color: var(--text-muted);
   font-weight: 600;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .pfc-val {
   color: var(--text-sub);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .pfc-val strong {
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .pfc-bar {
@@ -318,6 +319,7 @@ button {
   background: #e5e7eb;
   border-radius: 999px;
   overflow: hidden;
+  margin-top: auto;
 }
 
 .pfc-fill {
@@ -331,8 +333,7 @@ button {
 .pfc-c .pfc-fill { background: var(--c-color); }
 
 /* 汎用カード */
-.card,
-.pattern-selector-card {
+.card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -343,18 +344,29 @@ button {
   overflow: hidden;
 }
 
+.pattern-selector-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 9px 12px;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .section-inline-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 6px;
   min-width: 0;
   width: 100%;
 }
 
 .section-kicker {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--text-sub);
   white-space: nowrap;
@@ -366,12 +378,12 @@ button {
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface-sub);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -379,28 +391,27 @@ button {
 
 .pattern-chips {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+  gap: 6px;
   width: 100%;
 }
 
 .pattern-chip {
   width: 100%;
   min-width: 0;
-  min-height: 48px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
+  min-height: 34px;
+  padding: 4px 2px;
+  border-radius: var(--radius-sm);
   border: 1.5px solid var(--border-strong);
   background: var(--surface);
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
   color: var(--text-sub);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  word-break: break-word;
 }
 
 .pattern-chip.active {
@@ -1873,6 +1884,15 @@ button {
 }
 
 /* 1週間 / 1か月トレンドグラフ */
+.review-charts-card .card-header-row {
+  flex-wrap: nowrap;
+}
+
+.review-charts-card .card-title {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .range-toggle {
   display: inline-flex;
   background: var(--surface-sub);
@@ -1880,15 +1900,17 @@ button {
   border-radius: var(--radius-md);
   padding: 2px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .range-btn {
-  min-height: 38px;
-  padding: 4px 12px;
+  min-height: 32px;
+  padding: 3px 9px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-sub);
+  white-space: nowrap;
 }
 
 .range-btn.active {
@@ -1912,7 +1934,7 @@ button {
 
 .chart-head-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
@@ -1922,13 +1944,16 @@ button {
   font-size: 13px;
   font-weight: 800;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .chart-stat-badge {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--primary-dark);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  line-height: 1.3;
 }
 
 .chart-svg {
@@ -2422,24 +2447,25 @@ button {
   border-color: #fdba74;
 }
 
-/* 2x2 クイック追加グリッド */
+/* 2x2 クイック追加グリッド（コンパクト） */
 .quick-add-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .quick-add-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 54px;
-  padding: 9px 12px;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 10px;
   background: var(--surface);
   border: 1.5px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
-  text-align: left;
+  text-align: center;
   transition: transform 0.1s ease, background 0.15s ease;
 }
 
@@ -2453,13 +2479,13 @@ button {
 .quick-add-card.qa-fruit { border-color: #fdba74; }
 
 .qa-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 14px;
   flex-shrink: 0;
   background: var(--surface-sub);
 }
@@ -2469,27 +2495,11 @@ button {
 .qa-veg .qa-icon { background: #dcfce7; }
 .qa-fruit .qa-icon { background: #ffedd5; }
 
-.qa-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .qa-title {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--text);
   line-height: 1.2;
-}
-
-.qa-sub {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 外食・食材ツールバー・単位トグル */
